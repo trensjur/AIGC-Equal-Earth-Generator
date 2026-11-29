@@ -45,7 +45,7 @@ public class Config {
 
         public static final ModConfigSpec.IntValue HALF_MERIDIAN = BUILDER
                         .comment("Blocks from the equator to the pole line (H). Equator width = 2 * H * widthToHeightRatio.")
-                        .defineInRange("halfMeridian", 8000, 512, 2_000_000);
+                        .defineInRange("halfMeridian", 8000, 512, 16_000_000);
 
         public static final ModConfigSpec.DoubleValue WIDTH_TO_HEIGHT_RATIO = BUILDER
                         .comment("Equator half width divided by H. 2 = full world (2:1), 1 = half world (1:1).")
@@ -92,8 +92,69 @@ public class Config {
                         .define("announceCrossing", false);
 
         public static final ModConfigSpec.BooleanValue POLAR_PUSHBACK = BUILDER
-                        .comment("Block movement across the pole line.")
-                        .define("polarPushback", true);
+                        .comment("Legacy option: block movement across the pole line.",
+                                        "Ignored when polarWrap is enabled (the default).")
+                        .define("polarPushback", false);
+
+        public static final ModConfigSpec.BooleanValue POLAR_WRAP = BUILDER
+                        .comment("Wrap players/entities across the pole line instead of blocking them.",
+                                        "The destination is reflected across the pole with longitude flipped 180 degrees;",
+                                        "yaw is rotated 180 degrees and momentum is preserved.")
+                        .define("polarWrap", true);
+
+        public static final ModConfigSpec.BooleanValue SEAM_CONTINENTS = BUILDER
+                        .comment("Allow continents to cross the east/west seam with continuous terrain.",
+                                        "Disables the seam ocean buffer and blends density/climate across the seam for new worlds.")
+                        .define("seamContinents", false);
+
+        public static final ModConfigSpec.BooleanValue POLAR_CONTINENTS = BUILDER
+                        .comment("Allow continents to cross the pole line with continuous terrain.",
+                                        "Disables the polar ocean buffer and blends density/climate across the pole for new worlds.")
+                        .define("polarContinents", false);
+
+        public static final ModConfigSpec.DoubleValue BOUNDARY_BLEND_WIDTH = BUILDER
+                        .comment("Width of the seam/pole terrain blending zone, in blocks.",
+                                        "0 disables blending even when continuous continents are enabled.")
+                        .defineInRange("boundaryBlendWidth", WorldShape.DEFAULT_BLEND_WIDTH, 0.0, 2048.0);
+
+        public static final ModConfigSpec.BooleanValue LATITUDE_CLIMATE = BUILDER
+                        .comment("Bias biome temperature by latitude: higher latitudes become colder.")
+                        .define("latitudeClimate", false);
+
+        public static final ModConfigSpec.DoubleValue LATITUDE_CLIMATE_STRENGTH = BUILDER
+                        .comment("Strength of the latitude temperature bias (0 = off, 1 = default).")
+                        .defineInRange("latitudeClimateStrength", 1.0, 0.0, 3.0);
+
+        public static final ModConfigSpec.BooleanValue PROJECTION_SCALE = BUILDER
+                        .comment("Adapt terrain/biome noise to the Equal Earth projection scale.",
+                                        "Compresses east-west features and stretches north-south features toward the poles,",
+                                        "keeping their physical proportions closer to the equator.")
+                        .define("projectionScale", true);
+
+        public static final ModConfigSpec.DoubleValue PROJECTION_SCALE_STRENGTH = BUILDER
+                        .comment("Strength of the projection scale adaptation (0 = off, 1 = default).")
+                        .defineInRange("projectionScaleStrength", 1.0, 0.0, 2.0);
+
+        // ------------------------------------------------------------------
+        // 穿越预加载
+        // ------------------------------------------------------------------
+
+        public static final ModConfigSpec.BooleanValue PRELOAD_ENABLED = BUILDER
+                        .comment("Preload the destination chunks before a seam/pole crossing.")
+                        .define("preloadEnabled", true);
+
+        public static final ModConfigSpec.DoubleValue PRELOAD_DISTANCE = BUILDER
+                        .comment("Start preloading when a player is this many blocks away from a seam/pole, in blocks.")
+                        .defineInRange("preloadDistance", 128.0, 16.0, 1024.0);
+
+        public static final ModConfigSpec.IntValue PRELOAD_RADIUS_CHUNKS = BUILDER
+                        .comment("Chunk radius preloaded around the crossing destination.",
+                                        "3 loads a 7x7 chunk area.")
+                        .defineInRange("preloadRadiusChunks", 3, 1, 8);
+
+        public static final ModConfigSpec.BooleanValue SHOW_PLANET_INFO_ON_JOIN = BUILDER
+                        .comment("Show a one-time planet/link status message when a player first joins a spherical world.")
+                        .define("showPlanetInfoOnJoin", true);
 
         // ------------------------------------------------------------------
         // Phase 4: TFC 适配
@@ -106,6 +167,20 @@ public class Config {
         public static final ModConfigSpec.IntValue TFC_GRID_BLOCK_SIZE = BUILDER
                         .comment("Blocks per TFC region grid cell. TFC 1.21.1 uses 128; change only if TFC changes it.")
                         .defineInRange("tfcGridBlockSize", 128, 16, 4096);
+
+        public static final ModConfigSpec.BooleanValue TFC_CLIMATE_ADAPTATION = BUILDER
+                        .comment("Adapt TFC's region/biome climate to the spherical latitude when TFC is installed.",
+                                        "The adjustment is applied before TFC chooses biomes, so cold biomes appear near the poles.")
+                        .define("tfcClimateAdaptation", true);
+
+        public static final ModConfigSpec.BooleanValue TFC_AUTO_LATITUDE_CLIMATE = BUILDER
+                        .comment("Automatically enable TFC latitude climate adaptation when TFC is detected.",
+                                        "Set to false to require the normal latitudeClimate option to be enabled first.")
+                        .define("tfcAutoLatitudeClimate", true);
+
+        public static final ModConfigSpec.DoubleValue TFC_POLAR_TEMPERATURE_DROP = BUILDER
+                        .comment("Maximum TFC temperature drop (degrees Celsius) at the poles when latitude adaptation is active.")
+                        .defineInRange("tfcPolarTemperatureDrop", 30.0, 0.0, 60.0);
 
         // ------------------------------------------------------------------
         // Phase 5: 性能与优化模组兼容
@@ -174,30 +249,43 @@ public class Config {
                                 WIDTH_TO_HEIGHT_RATIO.get(),
                                 EQUATOR_Z.get());
                 ResourceLocation fallback = ResourceLocation.tryParse(FALLBACK_BIOME.get());
+                // 缓冲带为 0 时自动启用连续大陆，避免旧配置出现“没有海洋带、噪声却在边界切断”的情况。
+                boolean seamContinents = SEAM_CONTINENTS.get() || SEAM_BUFFER.get() <= 0.0;
+                boolean polarContinents = POLAR_CONTINENTS.get() || POLAR_BUFFER.get() <= 0.0;
                 return new WorldShape(
                                 BOUNDARY_MODE.get(),
                                 projection,
-                                SEAM_BUFFER.get(),
-                                POLAR_BUFFER.get(),
+                                seamContinents ? 0.0 : SEAM_BUFFER.get(),
+                                polarContinents ? 0.0 : POLAR_BUFFER.get(),
                                 SOFT_EDGE_WIDTH.get(),
                                 STRUCTURE_MARGIN.get(),
                                 MERIDIAN_GRACE.get(),
                                 OCEAN_FLOOR_Y.get(),
-                                fallback);
+                                fallback,
+                                seamContinents,
+                                polarContinents,
+                                LATITUDE_CLIMATE.get(),
+                                LATITUDE_CLIMATE_STRENGTH.get(),
+                                PROJECTION_SCALE.get(),
+                                PROJECTION_SCALE_STRENGTH.get(),
+                                BOUNDARY_BLEND_WIDTH.get());
         }
 
         /**
          * 按“世界生成控制器”中选择的星球参数创建世界形状：
-         * 半径推导世界尺寸，两个开关决定接缝/极地缓冲带宽度。
+         * 半径推导世界尺寸，控制器开关决定缓冲带、连续大陆、纬度气候与投影拉伸。
          */
         public static WorldShape createShapeFromPlanet(PlanetSettings settings) {
                 double ratio = WIDTH_TO_HEIGHT_RATIO.get();
                 double halfMeridian = PlanetSizing.halfMeridianFor(settings.radiusChunks(), ratio);
                 EqualEarthProjection projection = new EqualEarthProjection(halfMeridian, ratio, EQUATOR_Z.get());
 
-                // 允许大陆跨边界 = 去掉接缝海洋缓冲带；允许极地大陆 = 去掉极线缓冲带。
-                double seamBuffer = settings.allowCrossBoundary() ? 0.0 : SEAM_BUFFER.get();
-                double polarBuffer = settings.allowPolarContinents() ? 0.0 : POLAR_BUFFER.get();
+                // 允许大陆跨边界 = 去掉接缝海洋缓冲带并启用接缝混合；
+                // 允许极地大陆 = 去掉极线缓冲带并启用极线混合。
+                boolean seamContinents = settings.allowCrossBoundary();
+                boolean polarContinents = settings.allowPolarContinents();
+                double seamBuffer = seamContinents ? 0.0 : SEAM_BUFFER.get();
+                double polarBuffer = polarContinents ? 0.0 : POLAR_BUFFER.get();
 
                 return new WorldShape(
                                 BOUNDARY_MODE.get(),
@@ -208,6 +296,13 @@ public class Config {
                                 STRUCTURE_MARGIN.get(),
                                 MERIDIAN_GRACE.get(),
                                 OCEAN_FLOOR_Y.get(),
-                                ResourceLocation.tryParse(FALLBACK_BIOME.get()));
+                                ResourceLocation.tryParse(FALLBACK_BIOME.get()),
+                                seamContinents,
+                                polarContinents,
+                                settings.latitudeClimate(),
+                                LATITUDE_CLIMATE_STRENGTH.get(),
+                                settings.projectionScale(),
+                                PROJECTION_SCALE_STRENGTH.get(),
+                                BOUNDARY_BLEND_WIDTH.get());
         }
 }

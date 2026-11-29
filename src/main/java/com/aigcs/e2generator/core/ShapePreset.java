@@ -35,10 +35,17 @@ public record ShapePreset(
         double structureMargin,
         double meridianGrace,
         int oceanFloorY,
-        ResourceLocation fallbackBiome) {
+        ResourceLocation fallbackBiome,
+        boolean seamContinents,
+        boolean polarContinents,
+        boolean latitudeClimate,
+        double latitudeClimateStrength,
+        boolean projectionScale,
+        double projectionScaleStrength,
+        double blendWidth) {
 
     public static final double MIN_HALF_MERIDIAN = 512.0;
-    public static final double MAX_HALF_MERIDIAN = 2_000_000.0;
+    public static final double MAX_HALF_MERIDIAN = 16_000_000.0;
     public static final double MIN_RATIO = 0.25;
     public static final double MAX_RATIO = 8.0;
 
@@ -61,6 +68,9 @@ public record ShapePreset(
         meridianGrace = Math.max(0.0, meridianGrace);
         oceanFloorY = Math.max(-64, Math.min(320, oceanFloorY));
         fallbackBiome = fallbackBiome == null ? Biomes.DEEP_OCEAN.location() : fallbackBiome;
+        latitudeClimateStrength = Math.max(0.0, Math.min(3.0, latitudeClimateStrength));
+        projectionScaleStrength = Math.max(0.0, Math.min(2.0, projectionScaleStrength));
+        blendWidth = Math.max(0.0, Math.min(2048.0, blendWidth));
     }
 
     /**
@@ -89,6 +99,12 @@ public record ShapePreset(
             throw new JsonSyntaxException("Invalid fallbackBiome in shape preset " + id);
         }
 
+        double seamBuffer = GsonHelper.getAsDouble(json, "seamBuffer", 384.0);
+        double polarBuffer = GsonHelper.getAsDouble(json, "polarBuffer", 192.0);
+        // 未显式指定时：缓冲带为 0 的预设自动启用连续大陆。
+        boolean seamContinents = GsonHelper.getAsBoolean(json, "seamContinents", seamBuffer <= 0.0);
+        boolean polarContinents = GsonHelper.getAsBoolean(json, "polarContinents", polarBuffer <= 0.0);
+
         return new ShapePreset(
                 id,
                 description,
@@ -96,13 +112,20 @@ public record ShapePreset(
                 halfMeridian,
                 ratio,
                 GsonHelper.getAsDouble(json, "equatorZ", 0.0),
-                GsonHelper.getAsDouble(json, "seamBuffer", 384.0),
-                GsonHelper.getAsDouble(json, "polarBuffer", 192.0),
+                seamBuffer,
+                polarBuffer,
                 GsonHelper.getAsDouble(json, "softEdgeWidth", 96.0),
                 GsonHelper.getAsDouble(json, "structureMargin", 256.0),
                 GsonHelper.getAsDouble(json, "meridianGrace", 32.0),
                 GsonHelper.getAsInt(json, "oceanFloorY", 24),
-                fallback);
+                fallback,
+                seamContinents,
+                polarContinents,
+                GsonHelper.getAsBoolean(json, "latitudeClimate", false),
+                GsonHelper.getAsDouble(json, "latitudeClimateStrength", 1.0),
+                GsonHelper.getAsBoolean(json, "projectionScale", true),
+                GsonHelper.getAsDouble(json, "projectionScaleStrength", 1.0),
+                GsonHelper.getAsDouble(json, "boundaryBlendWidth", WorldShape.DEFAULT_BLEND_WIDTH));
     }
 
     /** 由预设创建不可变的世界形状。 */
@@ -118,14 +141,24 @@ public record ShapePreset(
                 this.structureMargin,
                 this.meridianGrace,
                 this.oceanFloorY,
-                this.fallbackBiome);
+                this.fallbackBiome,
+                this.seamContinents,
+                this.polarContinents,
+                this.latitudeClimate,
+                this.latitudeClimateStrength,
+                this.projectionScale,
+                this.projectionScaleStrength,
+                this.blendWidth);
     }
 
     public String describe() {
         return String.format(Locale.ROOT,
-                "%s | H=%.0f | ratio=%.2f | equatorWidth=%.0f | seamBuffer=%.0f | polarBuffer=%.0f",
+                "%s | H=%.0f | ratio=%.2f | equatorWidth=%.0f | seamBuffer=%.0f | polarBuffer=%.0f"
+                        + " | seamContinents=%s | polarContinents=%s | latitudeClimate=%s | projectionScale=%s | blend=%.0f",
                 this.boundaryMode, this.halfMeridian, this.widthToHeightRatio,
-                this.halfMeridian * this.widthToHeightRatio * 2.0, this.seamBuffer, this.polarBuffer);
+                this.halfMeridian * this.widthToHeightRatio * 2.0, this.seamBuffer, this.polarBuffer,
+                this.seamContinents, this.polarContinents, this.latitudeClimate, this.projectionScale,
+                this.blendWidth);
     }
 
     private static BoundaryMode parseBoundary(String value) {

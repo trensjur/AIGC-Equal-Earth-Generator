@@ -19,8 +19,8 @@ public final class PlanetSizing {
     /** 控制器预览使用的宽高比（与默认配置一致：完整世界 2:1）。 */
     public static final double DEFAULT_WIDTH_TO_HEIGHT_RATIO = 2.0;
 
-    public static final int MIN_RADIUS_CHUNKS = 64;
-    public static final int MAX_RADIUS_CHUNKS = 64000;
+    public static final int MIN_RADIUS_CHUNKS = 80;
+    public static final int MAX_RADIUS_CHUNKS = 256000;
     public static final int DEFAULT_RADIUS_CHUNKS = 500;
 
     /** 单位投影（H = 1）的归一化面积缓存，避免拖动滑块时反复构建 LUT。 */
@@ -98,7 +98,7 @@ public final class PlanetSizing {
      * 由半子午线 H 反推星球半径（区块）。
      * <p>
      * 与 {@link #halfMeridianFor(double, double)} 互逆，供公开 API 查询
-     * "当前世界使用的星球半径"。不会做 64 ~ 6400 的范围夹取，
+     * "当前世界使用的星球半径"。不做 80 ~ 256000 的范围夹取，
      * 以便如实反映通过配置文件直接设定 {@code halfMeridian} 的世界。
      */
     public static double radiusChunksFor(double halfMeridian, double widthToHeightRatio) {

@@ -36,8 +36,8 @@ import net.minecraft.util.Mth;
 public class WorldGenControllerScreen extends Screen {
 
     private static final int PANEL_WIDTH = 360;
-    private static final int PANEL_HEIGHT = 240;
-    private static final int PREVIEW_TOP = 100;
+    private static final int PANEL_HEIGHT = 268;
+    private static final int PREVIEW_TOP = 132;
     private static final int PREVIEW_HEIGHT = 104;
     private static final int PREVIEW_WIDTH = 336;
 
@@ -67,6 +67,8 @@ public class WorldGenControllerScreen extends Screen {
     private int radiusChunks = PlanetSizing.DEFAULT_RADIUS_CHUNKS;
     private boolean allowPolarContinents;
     private boolean allowCrossBoundary;
+    private boolean latitudeClimate;
+    private boolean projectionScale = true;
 
     public WorldGenControllerScreen(Screen parent) {
         super(Component.translatable("e2generator.worldgen.title"));
@@ -105,7 +107,7 @@ public class WorldGenControllerScreen extends Screen {
 
         // 整型数值栏：直接输入数字（不再使用滑块）
         this.radiusEdit = new EditBox(this.font, 100, 20, Component.translatable("e2generator.worldgen.radius_label"));
-        this.radiusEdit.setMaxLength(5);
+        this.radiusEdit.setMaxLength(6);
         this.radiusEdit.setFilter(text -> text.isEmpty() || text.chars().allMatch(Character::isDigit));
         this.radiusEdit.setValue(Integer.toString(this.radiusChunks));
         this.radiusEdit.setPosition(x + 80, y + 26);
@@ -135,23 +137,41 @@ public class WorldGenControllerScreen extends Screen {
                         })
                         .build());
 
+        this.addRenderableWidget(
+                Checkbox.builder(Component.translatable("e2generator.worldgen.latitude_climate"), this.font)
+                        .pos(x, y + 76)
+                        .selected(this.latitudeClimate)
+                        .tooltip(
+                                Tooltip.create(Component.translatable("e2generator.worldgen.latitude_climate.tooltip")))
+                        .onValueChange((checkbox, value) -> this.latitudeClimate = value)
+                        .build());
+
+        this.addRenderableWidget(
+                Checkbox.builder(Component.translatable("e2generator.worldgen.projection_scale"), this.font)
+                        .pos(x + 172, y + 76)
+                        .selected(this.projectionScale)
+                        .tooltip(
+                                Tooltip.create(Component.translatable("e2generator.worldgen.projection_scale.tooltip")))
+                        .onValueChange((checkbox, value) -> this.projectionScale = value)
+                        .build());
+
         this.addRenderableWidget(Button.builder(Component.translatable("e2generator.worldgen.refresh"),
                 button -> {
                     this.normalizeRadiusText();
                     this.refresh(true);
                 })
                 .tooltip(Tooltip.create(Component.translatable("e2generator.worldgen.refresh.tooltip")))
-                .bounds(x, this.top + 210, 84, 20)
+                .bounds(x, this.top + 240, 84, 20)
                 .build());
         this.addRenderableWidget(Button.builder(Component.translatable("e2generator.worldgen.apply"),
                 button -> this.applySettings())
                 .tooltip(Tooltip.create(Component.translatable("e2generator.worldgen.apply.tooltip")))
-                .bounds(x + 176, this.top + 210, 80, 20)
+                .bounds(x + 176, this.top + 240, 80, 20)
                 .build());
         this.addRenderableWidget(Button.builder(CommonComponents.GUI_CANCEL,
                 button -> this.onClose())
                 .tooltip(Tooltip.create(Component.translatable("e2generator.worldgen.cancel.tooltip")))
-                .bounds(x + 260, this.top + 210, 76, 20)
+                .bounds(x + 260, this.top + 240, 76, 20)
                 .build());
 
         this.refresh(true);
@@ -190,7 +210,7 @@ public class WorldGenControllerScreen extends Screen {
         }
     }
 
-    /** 把手写输入规范化为 64 ~ 64000 的整数（手动刷新 / 应用时调用）。 */
+    /** 把手写输入规范化为 80 ~ 256000 的整数（手动刷新 / 应用时调用）。 */
     private void normalizeRadiusText() {
         int parsed = this.radiusChunks;
         if (this.radiusEdit != null) {
@@ -223,8 +243,8 @@ public class WorldGenControllerScreen extends Screen {
                 : this.seedEdit.getValue().trim();
         this.seedEdit.setValue(seed);
 
-        PendingWorldSettings
-                .set(new PlanetSettings(this.radiusChunks, this.allowPolarContinents, this.allowCrossBoundary));
+        PendingWorldSettings.set(new PlanetSettings(this.radiusChunks, this.allowPolarContinents,
+                this.allowCrossBoundary, this.latitudeClimate, this.projectionScale));
 
         if (this.parent instanceof CreateWorldScreen createWorldScreen) {
             createWorldScreen.getUiState().setSeed(seed);

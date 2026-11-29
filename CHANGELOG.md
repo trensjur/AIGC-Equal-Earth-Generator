@@ -1,5 +1,83 @@
 # Changelog
 
+## 0.9.8
+
+### 世界生成联动层
+
+- 新增 `ModCompat` 统一检测：TFC、FastNoise（`zfastnoise`）、C2ME、Distant Horizons、
+  Ad Astra、Tectonic、Oh The Biomes We've Gone、Epic Terrain；未列出的模组/数据包
+  一律安全忽略。
+- **TFC 群系气候自动适配**：
+  - 新增 `AnnotateClimateMixin`，在 TFC 完成 `AnnotateClimate` 后、`ChooseBiomes` 前
+    按星球纬度给 region 温度叠加负偏移；高纬度更容易出现寒冷、冰川、冰盖群系。
+  - 新增 `tfcClimateAdaptation`（默认开启）、`tfcAutoLatitudeClimate`（默认开启）、
+    `tfcPolarTemperatureDrop`（默认 30°C）。
+  - 检测到 TFC 时自动生效，不再要求先打开普通 `latitudeClimate`。
+- **FastNoise / C2ME 兼容加固**：
+  - 不注入 FastNoise 的 `FastWorldgen`，继续通过原版 `NoiseChunk` 插值器包装坐标变换；
+  - 对可能被优化模组改写的注入点使用 `require = 0`，注入失败时安全退化而不是崩溃；
+  - 形状保持不可变、生成器状态按实例保存、掩码缓存使用 `ThreadLocal` 并显式清理。
+
+### 星球信息与查询
+
+- 世界生成半径范围由 `64 ~ 64000` 区块扩展为 `80 ~ 256000` 区块。
+- 新增 `/sphere planet`：星球半径、地表曲率 `1/R`、Distant Horizons 建议
+  `Earth Curve Ratio`、纬度气候与联动状态。
+- 新增 `/sphere compat`：已检测模组、TFC 气候状态、`worldgen` 数据包资源数量与命名空间。
+- 新增 `showPlanetInfoOnJoin`（默认开启）：玩家首次进入球形世界时在对话栏显示一次
+  星球与联动信息，标记保存在玩家持久数据中。
+
+### 客户端 HUD 与天空
+
+- 删除独立经纬度 HUD；改为通过 NeoForge `CustomizeGuiOverlayEvent.DebugText`
+  在 F3 的 `XYZ` 行下方插入纬度、经度与海拔。
+- 新增客户端配置 `showDebugCoordinates`、`showDecimals`。
+- 新增独立日月公转：太阳保持一天一圈，月亮默认 8 个游戏日一圈（`moonOrbitDays`），
+  日月不再强制相对 180°；月亮仍在太阳之后绘制，因此月球图层位于太阳之上。
+- 新增日食/月食效果（`eclipseEffects`）：新月对齐时在太阳位置叠加暗色本影，
+  满月对齐时给月亮叠加暗红色调；可通过 `independentCelestialOrbits` 关闭独立轨道。
+- 版本号 0.9.7 → 0.9.8。
+
+## 0.9.7
+
+### 极点移动与穿越
+
+- 新增 `polarWrap`（默认 `true`）：玩家/载具越过极线时不再被卡住或推回，而是
+  关于极线反射、经度翻转 180° 环绕到对侧；保留动量、重置摔落距离，并旋转
+  yaw 180°，保证继续前进的方向不变。
+- `polarPushback` 改为旧版兼容选项（默认 `false`），仅在 `polarWrap = false` 时生效。
+- 新增接缝/极点穿越预加载（`preloadEnabled`、`preloadDistance`、`preloadRadiusChunks`）：
+  玩家靠近边界时提前在包裹目标处添加区块票据，显著减少传送后等待地形加载。
+
+### 跨边界连续大陆
+
+- `seamContinents` / `polarContinents`（世界生成控制器中的“允许大陆跨边界/极地生成”）
+  现在会关闭对应的海洋缓冲带，并在接缝/极线附近对密度与气候做平滑混合：
+  - 地形密度在接缝两侧使用镜像采样并加权混合，跨边界不再被切断；
+  - 群系气候参数使用同一套混合，跨边界不再突然换群系；
+  - 接缝外的镜像带继续生成地形，避免玩家在边界内看到地图外突然变成海洋。
+- 新配置 `boundaryBlendWidth`（默认 192 格）控制混合宽度。
+- 结构仍然保留 `structureMargin` 安全距离，避免生成半个结构。
+
+### 纬度气候与投影拉伸
+
+- 新增 `latitudeClimate`（默认关闭）与 `latitudeClimateStrength`：
+  温度随纬度降低，高纬度更容易生成寒冷/冰族群系。
+- 新增 `projectionScale`（默认开启）与 `projectionScaleStrength`：
+  按 Equal Earth 投影的经纬向局部比例缩放噪声采样坐标，高纬度东西向特征压缩、
+  南北向特征拉伸，使地形在物理空间中的比例接近赤道。
+- 投影比例查找表在 `EqualEarthProjection` 构造时预生成，热路径无三角函数。
+- 兼容性：以上选项都写入存档形状；旧存档缺少字段时一律保持关闭，避免已生成区块错位。
+
+### 实现细节
+
+- 新增 `SphericalDensity`（密度坐标变换/镜像混合）、`SphericalClimate`（群系气候适配）、
+  `CrossingPreloader`（区块票据预加载）。
+- 新增 `NoiseInterpolatorMixin`：把坐标变换安装在原版 3D 插值器内部，
+  保留插值快速路径，避免根密度函数包装导致逐方块计算。
+- `SphericalContext` 改为栈式 ThreadLocal，支持嵌套的列高度/基础高度查询。
+- 版本号 0.9.6 → 0.9.7。
+
 ## 0.9.6
 
 ### 天空与环境视觉效果

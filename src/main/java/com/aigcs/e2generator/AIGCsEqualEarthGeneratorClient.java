@@ -1,7 +1,7 @@
 package com.aigcs.e2generator;
 
 import com.aigcs.e2generator.client.ClientWorldShape;
-import com.aigcs.e2generator.client.SphericalHud;
+import com.aigcs.e2generator.client.DebugScreenInfo;
 import com.aigcs.e2generator.client.sky.SkyConfigurationSectionScreen;
 
 import net.minecraft.network.chat.Component;
@@ -14,10 +14,8 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
-import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.gui.ConfigurationScreen;
 import net.neoforged.neoforge.client.gui.IConfigScreenFactory;
-import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 import net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.AddPackFindersEvent;
@@ -27,11 +25,8 @@ import net.neoforged.neoforge.event.AddPackFindersEvent;
 public class AIGCsEqualEarthGeneratorClient {
 
     public AIGCsEqualEarthGeneratorClient(IEventBus modEventBus, ModContainer container) {
-        // 经纬度 HUD
-        modEventBus.addListener((RegisterGuiLayersEvent event) -> event.registerAbove(
-                VanillaGuiLayers.HOTBAR,
-                ResourceLocation.fromNamespaceAndPath(AIGCsEqualEarthGenerator.MODID, "lat_lon"),
-                new SphericalHud()));
+        // F3 调试界面：在 XYZ 行下方显示纬度 / 经度 / 海拔。
+        DebugScreenInfo.register();
 
         // 断开连接时清空同步来的形状，避免连到未安装本模组的服务器时显示旧数据。
         NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> ClientWorldShape.set(null));

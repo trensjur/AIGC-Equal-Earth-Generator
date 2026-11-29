@@ -6,7 +6,8 @@
     "ChunkGeneratorMixin",
     "MultiNoiseBiomeSourceMixin",
     "NoiseBasedChunkGeneratorMixin",
-    "NoiseChunkMixin"
+    "NoiseChunkMixin",
+    "NoiseInterpolatorMixin"
   ],
   "client": [
     "client.CreateWorldScreenMixin",

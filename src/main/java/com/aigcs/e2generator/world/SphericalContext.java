@@ -1,5 +1,8 @@
 package com.aigcs.e2generator.world;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import javax.annotation.Nullable;
 
 import com.aigcs.e2generator.Config;
@@ -20,23 +23,34 @@ import net.minecraft.world.level.ChunkPos;
  */
 public final class SphericalContext {
 
-    private static final ThreadLocal<WorldShape> CURRENT = new ThreadLocal<>();
+    /**
+     * 使用栈而不是单值，允许区块填充期间嵌套调用列高度/基高查询。
+     * 数组允许 null（表示“该层没有形状”）。
+     */
+    private static final ThreadLocal<List<WorldShape>> CURRENT = ThreadLocal.withInitial(ArrayList::new);
     private static final ThreadLocal<ChunkMask> CHUNK = new ThreadLocal<>();
 
     private SphericalContext() {
     }
 
     public static void push(@Nullable WorldShape shape) {
-        CURRENT.set(shape);
+        CURRENT.get().add(shape);
     }
 
     public static void pop() {
-        CURRENT.remove();
+        List<WorldShape> stack = CURRENT.get();
+        if (!stack.isEmpty()) {
+            stack.remove(stack.size() - 1);
+        }
+        if (stack.isEmpty()) {
+            CURRENT.remove();
+        }
     }
 
     @Nullable
     public static WorldShape current() {
-        return CURRENT.get();
+        List<WorldShape> stack = CURRENT.get();
+        return stack.isEmpty() ? null : stack.get(stack.size() - 1);
     }
 
     /** 开始填充一个区块：预计算 16×16 掩码。 */
@@ -57,7 +71,7 @@ public final class SphericalContext {
      * 掩码查询（方块坐标）。若当前区块缓存命中则查表，否则回退到直接计算。
      */
     public static double maskAt(int x, int z) {
-        WorldShape shape = CURRENT.get();
+        WorldShape shape = current();
         return maskAt(x, z, shape);
     }
 
@@ -75,7 +89,7 @@ public final class SphericalContext {
                 return cached;
             }
         }
-        WorldShape shape = CURRENT.get();
+        WorldShape shape = current();
         if (shape == null) {
             shape = fallback;
         }

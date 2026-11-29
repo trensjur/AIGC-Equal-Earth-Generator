@@ -72,19 +72,34 @@ public final class TfcShapeBridge {
         return isEnabled() ? shape : null;
     }
 
+    /**
+     * 原始形状：不受 {@code tfcCompatibility} 开关影响。
+     * 形状只会由 TFC 生成器适配器写入，因此 TFC 未安装时自然为 {@code null}。
+     * 用于气候适配、TFC 维度形状查询等与大陆掩码无关的联动功能。
+     */
+    @Nullable
+    public static WorldShape rawShape() {
+        return shape;
+    }
+
+    /** 生成器类是否属于 TFC；按类缓存，避免实体 tick 热路径反复遍历父类。 */
+    private static final ClassValue<Boolean> TFC_GENERATOR = new ClassValue<>() {
+        @Override
+        protected Boolean computeValue(Class<?> type) {
+            Class<?> current = type;
+            while (current != null) {
+                if (current.getName().startsWith("net.dries007.tfc.")) {
+                    return Boolean.TRUE;
+                }
+                current = current.getSuperclass();
+            }
+            return Boolean.FALSE;
+        }
+    };
+
     /** 是否是需要 TFC 适配的生成器（只比较类名，避免硬依赖）。 */
     public static boolean isTfcGenerator(@Nullable Object generator) {
-        if (generator == null) {
-            return false;
-        }
-        Class<?> type = generator.getClass();
-        while (type != null) {
-            if (type.getName().startsWith("net.dries007.tfc.")) {
-                return true;
-            }
-            type = type.getSuperclass();
-        }
-        return false;
+        return generator != null && TFC_GENERATOR.get(generator.getClass());
     }
 
     /**

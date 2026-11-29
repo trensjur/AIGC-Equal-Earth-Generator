@@ -2,7 +2,7 @@
 
 > 仓库：<https://github.com/trensjur/AIGC-Equal-Earth-Generator>
 >
-> 当前版本：**0.9.6** —— Phase 0–6 全部实现，新增本初子午线/地理信息查询与天空/环境配置。
+> 当前版本：**0.9.8** —— 在 0.9.7 基础上重写世界生成联动层：TFC 群系气候自动适配、FastNoise/C2ME 安全模式、半径范围扩展到 80–256000 区块、星球/联动查询命令、首次进服提示、F3 经纬度与独立日月轨道。
 
 > [!WARNING]
 > **AIGC 声明**：本模组的代码、资源与文档使用 **DeepSeek AI** 辅助生成，并经人工整理、编译与测试。
@@ -19,12 +19,18 @@ NeoForge 1.21.1 的**有限球形世界**模组：把世界实现为"一张有�
 | 大陆分布符合 Equal Earth 投影 | `EqualEarthProjection`（`z → θ → 纬度` 查找表，零三角函数热路径） |
 | 地图外是海，不是虚空 | 密度函数包装（`MaskedDensity`）+ 完全外部区块的"平坦海洋"捷径 |
 | 东西方向可环绕 | 越过接缝 `x = ±halfWidth(z)` 后按周期 `2 * seamX` 环绕，保留动量与载具乘客 |
-| 南北有极线 | 极线缓冲带强制海洋，越界推回 |
-| 不破坏原版/数据包世界生成 | 只做**掩码**，不重映射噪声采样坐标；Terralith、TerraBlender 与自定义密度函数自动兼容 |
+| 南北极点可环绕 | 越过极线时反射纬度、翻转经度 180°，旋转 yaw 并保留动量；不再有隐形墙 |
+| 穿越不卡地形 | 靠近边界时提前在包裹目标处添加区块票据（预加载） |
+| 跨边界大陆连续 | 开启“允许大陆跨边界/极地生成”时，密度/气候在接缝/极线附近镜像混合 |
+| 纬度气候 | 可选按纬度降低温度，高纬度更容易出现寒冷/冰族群系 |
+| 投影拉伸适配 | 按 Equal Earth 经纬向局部比例缩放噪声采样，高纬度地形比例更接近赤道 |
+| 尽量兼容原版/数据包世界生成 | 通过掩码 + 可选的坐标变换实现；`projectionScale` 关闭时不重映射噪声采样坐标 |
 | 结构/特征不跨接缝 | `createStructures` / `applyBiomeDecoration` 在缓冲带内取消 |
 | 形状跟存档走 | `SavedData`（`e2generator_world_shape.dat`），配置只影响新世界 |
-| 客户端可选 | 登录时同步形状，客户端只用于 HUD；未装模组也能进服 |
+| 客户端可选 | 登录时同步形状，客户端用于 F3 经纬度/海拔；未装模组也能进服 |
 | TFC 兼容（可选） | 独立 `e2generator.tfc.mixins.json` + `WorldgenAdapter`；未安装 TFC 时自动跳过 |
+| TFC 群系气候联动 | 检测到 TFC 时自动按星球纬度调整 region 温度，在 `ChooseBiomes` 之前生效 |
+| FastNoise / C2ME | 不注入优化模组内部；包装原版 `NoiseChunk` 插值器，保留并发与插值快速路径 |
 | 数据包形状预设 | `data/<namespace>/e2generator/shape/*.json`，可用 `/sphere preset` 查看 |
 | 其它模组可接入 | 公开事件（创建/挂载/接缝/极线）+ `WorldgenAdapter` SPI |
 
@@ -48,9 +54,24 @@ NeoForge 1.21.1 的**有限球形世界**模组：把世界实现为"一张有�
 | `fallbackBiome` | `minecraft:deep_ocean` | 地图外兜底群系 |
 | `wrapEntities` | `true` | 实体（玩家/载具/投掷物/掉落物）接缝环绕 |
 | `announceCrossing` | `false` | 穿越接缝时显示提示 |
-| `polarPushback` | `true` | 极线推回 |
+| `polarWrap` | `true` | 越过极线时环绕到对侧（推荐） |
+| `polarPushback` | `false` | 旧版极线推回；仅在 `polarWrap = false` 时生效 |
+| `seamContinents` | `false` | 允许大陆跨接缝连续生成（同时关闭接缝海洋带） |
+| `polarContinents` | `false` | 允许大陆跨极线连续生成（同时关闭极线海洋带） |
+| `boundaryBlendWidth` | `192` | 接缝/极线地形混合宽度 |
+| `latitudeClimate` | `false` | 按纬度偏置群系温度 |
+| `latitudeClimateStrength` | `1.0` | 纬度气候强度 |
+| `projectionScale` | `true` | 按投影经纬向比例拉伸地形/群系噪声 |
+| `projectionScaleStrength` | `1.0` | 投影拉伸强度 |
+| `preloadEnabled` | `true` | 接缝/极点穿越预加载 |
+| `preloadDistance` | `128` | 距边界多少格开始预加载 |
+| `preloadRadiusChunks` | `3` | 目标处预加载的区块半径 |
+| `showPlanetInfoOnJoin` | `true` | 玩家首次进入球形世界时发送一次星球/联动信息 |
 | `tfcCompatibility` | `true` | 安装 TFC 时套用形状掩码 |
 | `tfcGridBlockSize` | `128` | TFC region 网格一格对应的方块数（1.21.1 为 128） |
+| `tfcClimateAdaptation` | `true` | 安装 TFC 时把纬度温度偏移应用到 TFC region 气候 |
+| `tfcAutoLatitudeClimate` | `true` | 检测到 TFC 时自动开启纬度气候，无需再打开 `latitudeClimate` |
+| `tfcPolarTemperatureDrop` | `30.0` | 极点相对赤道的最大 TFC 降温（°C） |
 | `densityMask` | `true` | 是否包装原版密度函数（c2me 冲突时的退化开关） |
 | `chunkMaskCache` | `true` | 每区块预计算 16×16 掩码（性能优化） |
 | `distantHorizonsCompat` | `true` | 挂载形状时输出 DH 曲率推荐值 |
@@ -66,11 +87,13 @@ NeoForge 1.21.1 的**有限球形世界**模组：把世界实现为"一张有�
 | 控件 | 说明 |
 | --- | --- |
 | 种子 | 可输入任意种子；**留空时每次刷新（手动点“刷新”或参数变化）都会自动填入随机种子** |
-| 星球半径 | 直接输入数字，以**区块**为单位（64 ~ 64000）。它决定一个立体球体的大小，球面再通过 Equal Earth 投影铺到平面上 |
-| 允许极地生成大陆 | 关闭（默认）时极线附近保留海洋缓冲带；开启后大陆可以一直延伸到极线 |
-| 允许大陆跨边界生成 | 关闭（默认）时接缝附近保留海洋缓冲带；开启后大陆可以贴到接缝 |
+| 星球半径 | 直接输入数字，以**区块**为单位（80 ~ 256000）。它决定一个立体球体的大小，球面再通过 Equal Earth 投影铺到平面上 |
+| 允许极地生成大陆 | 关闭（默认）时极线附近保留海洋缓冲带；开启后大陆可以延伸到极线，且跨极点地形/群系连续 |
+| 允许大陆跨边界生成 | 关闭（默认）时接缝附近保留海洋缓冲带；开启后大陆可以贴到接缝，且跨接缝地形/群系连续 |
+| 按纬度气候生成群系 | 开启后高纬度更容易生成寒冷/冰族群系 |
+| 按投影比例拉伸地形 | 按 Equal Earth 投影压缩/拉伸噪声采样，使高纬度地形比例更接近赤道（默认开启） |
 
-所有控件（种子、半径输入框、两个开关、刷新/应用/取消按钮、标尺区域）都支持**鼠标悬停显示详细提示**；半径输入框会把超出范围的值夹取到 64 ~ 64000，并在标签右侧以红色提示。
+所有控件（种子、半径输入框、四个开关、刷新/应用/取消按钮、标尺区域）都支持**鼠标悬停显示详细提示**；半径输入框会把超出范围的值夹取到 80 ~ 256000，并在标签右侧以红色提示。
 
 “星球大小标尺”会实时显示换算结果：左侧是 Equal Earth 叶形轮廓 + 区块标尺，右侧是星球半径、世界尺寸（格 / 区块）、赤道周长，并注明**地图面积 = 球面面积**（等面积投影）。
 
@@ -87,7 +110,7 @@ $$
 点“应用”后：
 
 - 种子写入创建世界界面（世界页的种子框会同步显示）；
-- 半径与两个开关被记录下来，**下一个新建的世界**会使用它们（`WorldShapeData` 在首次创建时取用一次后清空）；
+- 半径与四个开关被记录下来，**下一个新建的世界**会使用它们（`WorldShapeData` 在首次创建时取用一次后清空）；
 - 已有存档不受影响。
 
 ## 形状预设（数据包 / 内置，Phase 6）
@@ -131,7 +154,7 @@ TFC 使用自己的 `RegionGenerator`，不走 `NoiseBasedChunkGenerator`。本�
 - `Region.Point#setLand` / `setIsland` / `setMountain` / `setCoastalMountain` / `setVolcanic` / `setBarrierIsland` 在地图外取消；
 - TFC 生成器通过 `WorldgenAdapters` 的 `TfcWorldgenAdapter` 接收形状（按类名识别，核心 jar 不依赖 TFC）；
 - 基础 `ChunkGeneratorMixin` 的结构/特征过滤同样作用于 TFC 生成器；
-- 实体接缝环绕、极线推回、HUD 与命令与生成器无关，自动可用。
+- 实体接缝环绕、极点环绕、F3 经纬度行与命令与生成器无关，自动可用。
 
 配置：`tfcCompatibility`（默认 `true`）、`tfcGridBlockSize`（默认 `128`，对应 TFC 1.21.1 的 `Units.GRID_BITS = 7`）。
 
@@ -145,7 +168,7 @@ $$
 $$
 
 也可以在代码里用 `SphericalWorldApi.getRecommendedDistantHorizonsCurveRatio(level)` 查询。
-- LOD 镜像插件（把对侧 LOD 平移）不在 0.9.6 范围内；需要时应基于 DH 公开 API 做版本锁定的独立模块。
+- LOD 镜像插件（把对侧 LOD 平移）不在当前范围内；需要时应基于 DH 公开 API 做版本锁定的独立模块。
 
 ## 天空与环境（0.9.6）
 
@@ -240,7 +263,7 @@ Optional<GeographicPosition> position = SphericalWorldApi.getGeographicPosition(
 | `WorldShapeCreatedEvent` | 新世界首次创建形状 | ✅（或用 `setShape` 替换） | 整合包定制/禁用球形世界 |
 | `WorldShapeAttachedEvent` | 形状挂载到维度生成器 | ❌ | 地图模组、调试工具 |
 | `SeamWrapEvent` | 实体即将跨接缝包裹 | ✅ | 接管自定义载具/传送逻辑 |
-| `PolarPushbackEvent` | 实体即将被极线推回 | ✅ | 自定义极地玩法 |
+| `PolarPushbackEvent` | 实体即将被极线推回（仅 `polarWrap = false` 的旧模式） | ✅ | 自定义极地玩法 |
 
 ```java
 NeoForge.EVENT_BUS.addListener((WorldShapeCreatedEvent event) -> {
@@ -263,6 +286,8 @@ WorldgenAdapters.register(new MyWorldgenAdapter());
 ## 命令
 
 - `/sphere info` —— 显示形状参数
+- `/sphere planet` —— 星球半径、地表曲率、Distant Horizons 建议曲率、气候与联动状态
+- `/sphere compat` —— 已检测到的世界生成模组、TFC 气候状态、`worldgen` 数据包命名空间
 - `/sphere geography`（别名 `/sphere geo`）—— 星球半径、本初子午线、反子午线、赤道、极线、地图范围
 - `/sphere coords` —— 当前经纬度
 - `/sphere locate <lat> <lon>` —— 经纬度换算为 x/z
@@ -274,7 +299,10 @@ WorldgenAdapters.register(new MyWorldgenAdapter());
 
 - **原版 `NoiseBasedChunkGenerator`**：完整支持（密度/群系/结构/特征/高度）。
 - **数据包 / Terralith / TerraBlender**：不解析、不改写数据包，只在运行时做掩码。
-- **TFC**：独立可选适配模块（`e2generator.tfc.mixins.json` + `TfcWorldgenAdapter`）；未安装时自动跳过，核心 jar 不依赖 TFC。
+- **TFC**：独立可选适配模块（`e2generator.tfc.mixins.json` + `TfcWorldgenAdapter`）；未安装时自动跳过，核心 jar 不依赖 TFC。检测到 TFC 时，`AnnotateClimateMixin` 会在 `ChooseBiomes` 之前按星球纬度调整 region 温度，因此寒冷/冰川群系会自然分布在高纬度。
+- **FastNoise**：不注入 FastNoise 自己的 `FastWorldgen`；球面密度包装原版 `NoiseChunk` 的插值器与路由器字段，FastNoise 的区块填充器仍可正常工作。
+- **C2ME**：形状不可变、生成器状态按实例保存、掩码缓存使用 `ThreadLocal` 并显式清理；不向 c2me 内部类注入。
+- **未列出的模组/数据包**：联动检测全部失败软处理；即使未识别也不会阻止世界生成。`spherical$` Mixin 在优化模组改写目标方法时使用 `require = 0` 安全退化。
 - **c2me**：不触碰 `ChunkMap` / `ServerChunkCache` / 存储层；形状不可变，生成上下文与掩码缓存使用 `ThreadLocal` 并显式清理；可用 `densityMask=false` 退化。
 - **Distant Horizons**：接缝与地图外是连续海面；会输出推荐的 Earth Curve Ratio，但不引用 DH 类。
 - **自定义 `ChunkGenerator`**：通过 `WorldgenAdapter` SPI 接入；未适配的生成器会退化为"实体环绕 + 有限边界"。
@@ -283,12 +311,13 @@ WorldgenAdapters.register(new MyWorldgenAdapter());
 
 | 阶段 | 内容 | 状态 |
 | --- | --- | --- |
-| Phase 0–3 | 投影、形状、生成钩子、接缝包裹、HUD、结构/特征过滤、命令 | ✅ 已完成 |
+| Phase 0–3 | 投影、形状、生成钩子、接缝包裹、F3 经纬度、结构/特征过滤、命令 | ✅ 已完成 |
 | Phase 4 | TFC 适配（可选 Mixin + 生成器适配器） | ✅ 0.9.4 |
 | Phase 5 | c2me/DH 兼容说明、性能优化（每区块掩码缓存、退化开关） | ✅ 0.9.4 |
 | Phase 6 | 数据包形状预设、创建世界 UI、公开事件/API、文档 | ✅ 0.9.4 |
 | 0.9.5 | 地理信息查询 API（本初子午线、反子午线、赤道、极线、地图范围、经纬度换算、大圆距离） | ✅ 已完成 |
 | 0.9.6 | 天空与环境配置（自动日月倾斜、贴图缩放、8 槽位预设库、内置 gameassets 资源包、Ad Astra 兼容） | ✅ 已完成 |
+| 0.9.8 | 联动层重写、TFC 气候自动适配、FastNoise/C2ME 兼容、80–256000 半径、星球/联动命令、首次进服提示、F3 经纬度、独立日月轨道与食象 | ✅ 已完成 |
 
 ## 构建
 
@@ -317,8 +346,8 @@ WorldgenAdapters.register(new MyWorldgenAdapter());
 ### 使用注意
 
 - 新建世界前先备份 `saves/` 与 `config/`；服务端升级前备份世界目录。
-- 先在单人测试世界中验证世界生成、接缝环绕、极线推回与 TFC 兼容行为，再应用到正式存档。
-- 服务端与客户端应使用相同模组版本；客户端未安装本模组时仅缺少 HUD，但版本不一致仍可能产生同步问题。
+- 先在单人测试世界中验证世界生成、接缝环绕、极点环绕、预加载与 TFC 兼容行为，再应用到正式存档。
+- 服务端与客户端应使用相同模组版本；客户端未安装本模组时仅缺少 F3 经纬度行，但版本不一致仍可能产生同步问题。
 - 与 c2me、Distant Horizons、Terralith、TerraBlender、TFC 等模组组合时，请先阅读上方兼容性说明并在测试环境验证。
 - 如遇到问题，请在 GitHub Issues 中提供 Minecraft/NeoForge 版本、模组列表、`latest.log` 与崩溃报告。
 

@@ -9,6 +9,7 @@ import com.aigcs.e2generator.api.WorldgenAdapter;
 import com.aigcs.e2generator.api.WorldgenAdapters;
 import com.aigcs.e2generator.api.event.WorldShapeAttachedEvent;
 import com.aigcs.e2generator.compat.OptimizationCompat;
+import com.aigcs.e2generator.compat.tfc.TfcShapeBridge;
 import com.aigcs.e2generator.core.WorldShape;
 
 import net.minecraft.server.level.ServerLevel;
@@ -92,6 +93,12 @@ public final class ShapeManager {
             ChunkGenerator generator = serverLevel.getChunkSource().getGenerator();
             if (generator instanceof ShapeAware aware) {
                 return aware.spherical$getShape();
+            }
+            // TFC 的 TFCChunkGenerator 不是 ShapeAware，形状保存在独立的桥中。
+            // 先用 volatile 形状判空，避免非 TFC 世界在实体 tick 热路径做类名检查。
+            WorldShape tfcShape = TfcShapeBridge.rawShape();
+            if (tfcShape != null && TfcShapeBridge.isTfcGenerator(generator)) {
+                return tfcShape;
             }
         }
         return null;

@@ -3,26 +3,18 @@ package com.aigcs.e2generator;
 import net.neoforged.neoforge.common.ModConfigSpec;
 
 /**
- * 客户端配置：HUD 与天空/环境视觉效果，不影响服务端逻辑。
+ * 客户端配置：F3 调试信息与天空/环境视觉效果，不影响服务端逻辑。
  */
 public class ClientConfig {
 
         private static final ModConfigSpec.Builder BUILDER = new ModConfigSpec.Builder();
 
-        public static final ModConfigSpec.BooleanValue SHOW_HUD = BUILDER
-                        .comment("Show latitude / longitude on the HUD when the server provides a spherical shape.")
-                        .define("showHud", true);
-
-        public static final ModConfigSpec.IntValue HUD_X = BUILDER
-                        .comment("HUD X offset from the top-left corner.")
-                        .defineInRange("hudX", 4, 0, 4096);
-
-        public static final ModConfigSpec.IntValue HUD_Y = BUILDER
-                        .comment("HUD Y offset from the top-left corner.")
-                        .defineInRange("hudY", 4, 0, 4096);
+        public static final ModConfigSpec.BooleanValue SHOW_DEBUG_COORDINATES = BUILDER
+                        .comment("Show latitude / longitude / altitude under the F3 XYZ line when a spherical shape is available.")
+                        .define("showDebugCoordinates", true);
 
         public static final ModConfigSpec.BooleanValue SHOW_DECIMALS = BUILDER
-                        .comment("Show three decimals instead of whole degrees.")
+                        .comment("Show three decimals instead of whole degrees in the F3 coordinate line.")
                         .define("showDecimals", true);
 
         // ------------------------------------------------------------------
@@ -61,6 +53,22 @@ public class ClientConfig {
         public static final ModConfigSpec.BooleanValue AD_ASTRA_COMPAT = BUILDER
                         .comment("Apply tilt and texture scale to Ad Astra's custom sky renderer when it is installed.")
                         .define("adAstraCompatibility", true);
+
+        // ------------------------------------------------------------------
+        // 0.9.8 独立日月轨道 / 食象
+        // ------------------------------------------------------------------
+
+        public static final ModConfigSpec.BooleanValue INDEPENDENT_CELESTIAL_ORBITS = BUILDER
+                        .comment("Render the sun and moon on independent orbital cycles instead of keeping them opposite each other.")
+                        .define("independentCelestialOrbits", true);
+
+        public static final ModConfigSpec.DoubleValue MOON_ORBIT_DAYS = BUILDER
+                        .comment("Minecraft days for one moon orbit. 8 matches the vanilla moon-phase cycle.")
+                        .defineInRange("moonOrbitDays", 8.0, 1.0, 365.0);
+
+        public static final ModConfigSpec.BooleanValue ECLIPSE_EFFECTS = BUILDER
+                        .comment("Draw a dark moon shadow during a solar eclipse and tint the moon red during a lunar eclipse.")
+                        .define("eclipseEffects", true);
 
         static final ModConfigSpec SPEC = BUILDER.build();
 

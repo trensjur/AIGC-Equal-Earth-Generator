@@ -40,6 +40,9 @@ public final class EqualEarthProjection implements Projection {
     /** LUT 采样点数（z 轴方向）。 */
     private static final int LUT_SIZE = 8192;
 
+    /** 投影拉伸的缩放倍数上限，避免极线附近出现不可计算的奇点。 */
+    public static final double SCALE_LIMIT = 128.0;
+
     private final double halfMeridian;
     private final double widthToHeightRatio;
     private final double equatorZ;
@@ -48,8 +51,13 @@ public final class EqualEarthProjection implements Projection {
     /** 索引 0 = 北极，索引 LUT_SIZE - 1 = 南极。 */
     private final double[] thetaLut;
     private final double[] halfWidthLut;
+    /** 相对赤道归一化的经向/纬向局部比例（1 = 赤道处不变）。 */
+    private final double[] eastScaleLut;
+    private final double[] northScaleLut;
     /** 投影后地图（Equal Earth 叶形）的面积。等面积投影：该面积 = 球面面积。 */
     private final double projectedArea;
+    /** 由地图面积反推的星球半径（方块）。 */
+    private final double radiusBlocks;
 
     public EqualEarthProjection(double halfMeridian, double widthToHeightRatio, double equatorZ) {
         if (!(halfMeridian > 0.0) || !Double.isFinite(halfMeridian)) {
@@ -82,6 +90,49 @@ public final class EqualEarthProjection implements Projection {
             area += (this.halfWidthLut[i] + this.halfWidthLut[i + 1]) * dz;
         }
         this.projectedArea = area;
+        this.radiusBlocks = Math.sqrt(area / (4.0 * Math.PI));
+
+        // 经纬向局部比例：赤道处归一化为 1，高纬度按投影几何变化。
+        // 经向比例 = 单位地图 x 对应的球面东向弧长；纬向比例 = 单位地图 z 对应的球面北向弧长。
+        this.eastScaleLut = new double[LUT_SIZE];
+        this.northScaleLut = new double[LUT_SIZE];
+        double equatorEast = Math.PI * this.radiusBlocks / (this.halfMeridian * this.widthToHeightRatio);
+        double equatorNorth = this.northScaleAtTheta(0.0);
+        for (int i = 0; i < LUT_SIZE; i++) {
+            double theta = this.thetaLut[i];
+            double halfWidth = this.halfWidthLut[i];
+            double cosLatitude = Math.sqrt(Math.max(0.0,
+                    1.0 - Math.pow(Math.sin(theta) / M, 2.0)));
+            double east = halfWidth > 1.0e-9
+                    ? Math.PI * this.radiusBlocks * cosLatitude / halfWidth
+                    : 0.0;
+            double north = this.northScaleAtTheta(theta);
+            this.eastScaleLut[i] = clampScale(east / equatorEast);
+            this.northScaleLut[i] = clampScale(north / equatorNorth);
+        }
+    }
+
+    private static double clampScale(double value) {
+        if (!Double.isFinite(value)) {
+            return SCALE_LIMIT;
+        }
+        return Math.max(1.0 / SCALE_LIMIT, Math.min(SCALE_LIMIT, value));
+    }
+
+    /** 纬向局部比例（物理北向弧长 / 地图 z 方块），未归一化。 */
+    private double northScaleAtTheta(double theta) {
+        double theta2 = theta * theta;
+        double theta6 = theta2 * theta2 * theta2;
+        double derivative = A1 + 3.0 * A2 * theta2 + theta6 * (7.0 * A3 + 9.0 * A4 * theta2);
+        if (derivative <= 1.0e-12) {
+            return Double.POSITIVE_INFINITY;
+        }
+        double sinTheta = Math.sin(theta);
+        double denominator = Math.sqrt(Math.max(1.0e-12, M * M - sinTheta * sinTheta));
+        double latitudeDerivative = Math.cos(theta) / denominator;
+        // dθ/dz = MAGIC_NUMBER / (H * f'(θ))（绝对值）。
+        double thetaPerBlock = MAGIC_NUMBER / (this.halfMeridian * derivative);
+        return this.radiusBlocks * latitudeDerivative * thetaPerBlock;
     }
 
     @Override
@@ -117,6 +168,27 @@ public final class EqualEarthProjection implements Projection {
     @Override
     public double latitudeAtZ(double z) {
         return latitudeForTheta(lookup(this.thetaLut, z));
+    }
+
+    /**
+     * 给定 z 处、相对赤道归一化的经向局部比例。
+     * 高纬度处地图横向被拉伸，因此该值小于 1；极线处趋向 0。
+     */
+    public double normalizedEastScaleAtZ(double z) {
+        return lookup(this.eastScaleLut, z);
+    }
+
+    /**
+     * 给定 z 处、相对赤道归一化的纬向局部比例。
+     * 高纬度处地图纵向被压缩，因此该值大于 1；极线处趋向无穷（已限幅）。
+     */
+    public double normalizedNorthScaleAtZ(double z) {
+        return lookup(this.northScaleLut, z);
+    }
+
+    /** 由地图面积反推的星球半径（方块）。 */
+    public double radiusBlocks() {
+        return this.radiusBlocks;
     }
 
     @Override

@@ -4,6 +4,7 @@ import javax.annotation.Nullable;
 
 import java.util.Optional;
 import java.util.OptionalDouble;
+import java.util.OptionalInt;
 
 import com.aigcs.e2generator.api.PlanetGeography;
 import com.aigcs.e2generator.api.PlanetRadiusProvider;
@@ -110,29 +111,51 @@ public abstract class NoiseBasedChunkGeneratorMixin implements ShapeAware, Plane
     // ------------------------------------------------------------------
 
     @Inject(method = "fillFromNoise", at = @At("HEAD"), cancellable = true)
-    private void spherical$beginFillAndFlatOcean(Blender blender, RandomState randomState,
+    private void spherical$flatOcean(Blender blender, RandomState randomState,
             StructureManager structureManager, ChunkAccess chunk,
             CallbackInfoReturnable<java.util.concurrent.CompletableFuture<ChunkAccess>> cir) {
         WorldShape shape = this.spherical$shape;
-        if (shape == null) {
+        if (shape == null || !shape.isFullyOutside(chunk.getPos())) {
             return;
         }
-        // Phase 5：本区块的 16×16 掩码只计算一次，供密度包装器查表。
-        SphericalContext.beginChunk(shape, chunk.getPos());
-        if (!shape.isFullyOutside(chunk.getPos())) {
-            return;
-        }
-        // 平坦海洋捷径：跳过噪声，并立即清理线程缓存（取消后 RETURN 注入不会再执行）。
-        SphericalContext.endChunk();
+        // 平坦海洋捷径：跳过噪声。
         OceanChunkFiller.fill(chunk, shape, this.spherical$self().getSeaLevel());
         cir.setReturnValue(java.util.concurrent.CompletableFuture.completedFuture(chunk));
     }
 
-    @Inject(method = "fillFromNoise", at = @At("RETURN"))
-    private void spherical$endFill(Blender blender, RandomState randomState, StructureManager structureManager,
-            ChunkAccess chunk, CallbackInfoReturnable<java.util.concurrent.CompletableFuture<ChunkAccess>> cir) {
-        // 即使 shape 为 null 也清理，避免线程池复用时残留上一世界的缓存。
+    // ------------------------------------------------------------------
+    // 每区块掩码缓存
+    //
+    // fillFromNoise 返回的是 CompletableFuture，真正的填充在 worker 线程的
+    // doFill 里执行。缓存必须在这里建立/清理，否则 ThreadLocal 会落在调用线程上。
+    // ------------------------------------------------------------------
+
+    @Inject(method = "doFill", at = @At("HEAD"))
+    private void spherical$beginChunkMask(Blender blender, StructureManager structureManager,
+            RandomState randomState, ChunkAccess chunk, int minCellY, int cellCountY,
+            CallbackInfoReturnable<ChunkAccess> cir) {
+        SphericalContext.beginChunk(this.spherical$shape, chunk.getPos());
+    }
+
+    @Inject(method = "doFill", at = @At("RETURN"))
+    private void spherical$endChunkMask(Blender blender, StructureManager structureManager,
+            RandomState randomState, ChunkAccess chunk, int minCellY, int cellCountY,
+            CallbackInfoReturnable<ChunkAccess> cir) {
         SphericalContext.endChunk();
+    }
+
+    // ------------------------------------------------------------------
+    // 列高度查询：NoiseChunk 会在这里直接 new，需要提供形状上下文
+    // ------------------------------------------------------------------
+
+    @Inject(method = "iterateNoiseColumn", at = @At("HEAD"))
+    private void spherical$pushColumnShape(CallbackInfoReturnable<OptionalInt> cir) {
+        SphericalContext.push(this.spherical$shape);
+    }
+
+    @Inject(method = "iterateNoiseColumn", at = @At("RETURN"))
+    private void spherical$popColumnShape(CallbackInfoReturnable<OptionalInt> cir) {
+        SphericalContext.pop();
     }
 
     @Inject(method = "applyCarvers", at = @At("HEAD"), cancellable = true)

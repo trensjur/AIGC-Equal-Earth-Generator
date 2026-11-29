@@ -20,30 +20,44 @@ import net.neoforged.fml.ModList;
  */
 public final class OptimizationCompat {
 
-    public static final String C2ME_MODID = "c2me";
-    public static final String DISTANT_HORIZONS_MODID = "distanthorizons";
+    public static final String C2ME_MODID = ModCompat.C2ME_MODID;
+    public static final String DISTANT_HORIZONS_MODID = ModCompat.DISTANT_HORIZONS_MODID;
 
     private OptimizationCompat() {
     }
 
     public static boolean isC2meLoaded() {
-        return isLoaded(C2ME_MODID);
+        return ModCompat.isC2meLoaded();
     }
 
     public static boolean isDistantHorizonsLoaded() {
-        return isLoaded(DISTANT_HORIZONS_MODID);
+        return ModCompat.isDistantHorizonsLoaded();
+    }
+
+    public static boolean isFastNoiseLoaded() {
+        return ModCompat.isFastNoiseLoaded();
     }
 
     /** 在通用初始化阶段调用一次，便于整合包作者确认兼容模式。 */
     public static void logStartupStatus() {
         AIGCsEqualEarthGenerator.LOGGER.info(
-                "[e2generator] Compatibility mode: c2me={}, distantHorizons={}, densityMask={}, chunkMaskCache={}",
-                isC2meLoaded(), isDistantHorizonsLoaded(), boolConfig(Config.DENSITY_MASK, true),
-                boolConfig(Config.CHUNK_MASK_CACHE, true));
+                "[e2generator] Compatibility mode: tfc={}, fastNoise={}, c2me={}, distantHorizons={}, densityMask={}, chunkMaskCache={}",
+                ModCompat.isTfcLoaded(), isFastNoiseLoaded(), isC2meLoaded(), isDistantHorizonsLoaded(),
+                boolConfig(Config.DENSITY_MASK, true), boolConfig(Config.CHUNK_MASK_CACHE, true));
         if (isC2meLoaded()) {
             AIGCsEqualEarthGenerator.LOGGER.info(
                     "[e2generator] c2me detected: world shape is immutable, generator state is per-instance, "
                             + "and per-chunk mask caches use ThreadLocal with explicit cleanup.");
+        }
+        if (isFastNoiseLoaded()) {
+            AIGCsEqualEarthGenerator.LOGGER.info(
+                    "[e2generator] FastNoise detected: spherical density wraps the vanilla NoiseChunk interpolators "
+                            + "instead of replacing the noise router, so FastNoise's chunk filler keeps working.");
+        }
+        if (ModCompat.isTfcLoaded()) {
+            AIGCsEqualEarthGenerator.LOGGER.info(
+                    "[e2generator] TFC detected: region masking and optional latitude climate adaptation are loaded "
+                            + "through a separate, TFC-gated mixin configuration.");
         }
     }
 

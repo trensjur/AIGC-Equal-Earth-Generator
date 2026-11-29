@@ -156,7 +156,14 @@ public final class ShapePresetManager extends SimpleJsonResourceReloadListener {
                 256.0,
                 32.0,
                 24,
-                ResourceLocation.fromNamespaceAndPath("minecraft", "deep_ocean"));
+                ResourceLocation.fromNamespaceAndPath("minecraft", "deep_ocean"),
+                seamBuffer <= 0.0,
+                polarBuffer <= 0.0,
+                false,
+                1.0,
+                true,
+                1.0,
+                WorldShape.DEFAULT_BLEND_WIDTH);
     }
 
     /** 供资源重载器调试用：当前预设数量。 */

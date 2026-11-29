@@ -5,10 +5,11 @@
     "compatibilityLevel": "JAVA_21",
     "plugin": "com.aigcs.e2generator.compat.tfc.TfcMixinPlugin",
     "mixins": [
+        "AnnotateClimateMixin",
         "RegionGeneratorMixin",
         "RegionPointMixin"
     ],
     "injectors": {
-        "defaultRequire": 1
+        "defaultRequire": 0
     }
 }

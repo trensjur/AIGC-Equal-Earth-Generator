@@ -7,6 +7,7 @@ import javax.annotation.Nullable;
 import com.aigcs.e2generator.api.ShapeAware;
 import com.aigcs.e2generator.core.WorldShape;
 import com.aigcs.e2generator.world.FallbackBiomes;
+import com.aigcs.e2generator.world.SphericalClimate;
 
 import net.minecraft.core.Holder;
 import net.minecraft.world.level.biome.Biome;
@@ -17,6 +18,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
@@ -43,7 +45,21 @@ public abstract class MultiNoiseBiomeSourceMixin implements ShapeAware {
         this.spherical$shape = shape;
     }
 
-    @Inject(method = "getNoiseBiome(IIILnet/minecraft/world/level/biome/Climate$Sampler;)Lnet/minecraft/core/Holder;", at = @At("HEAD"), cancellable = true)
+    /**
+     * 用 {@link SphericalClimate} 替换原版气候采样：与地形共用投影拉伸、
+     * 接缝/极线连续性，并可选地按纬度降低温度。
+     */
+    @Redirect(method = "getNoiseBiome(IIILnet/minecraft/world/level/biome/Climate$Sampler;)Lnet/minecraft/core/Holder;", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/level/biome/Climate$Sampler;sample(III)Lnet/minecraft/world/level/biome/Climate$TargetPoint;"), require = 0)
+    private Climate.TargetPoint spherical$sampleClimate(Climate.Sampler sampler, int quartX, int quartY,
+            int quartZ) {
+        WorldShape shape = this.spherical$shape;
+        if (shape == null) {
+            return sampler.sample(quartX, quartY, quartZ);
+        }
+        return SphericalClimate.sample(sampler, shape, quartX, quartY, quartZ);
+    }
+
+    @Inject(method = "getNoiseBiome(IIILnet/minecraft/world/level/biome/Climate$Sampler;)Lnet/minecraft/core/Holder;", at = @At("HEAD"), cancellable = true, require = 0)
     private void spherical$fallbackBiome(int quartX, int quartY, int quartZ, Climate.Sampler sampler,
             CallbackInfoReturnable<Holder<Biome>> cir) {
         WorldShape shape = this.spherical$shape;
@@ -60,7 +76,7 @@ public abstract class MultiNoiseBiomeSourceMixin implements ShapeAware {
         }
     }
 
-    @Inject(method = "collectPossibleBiomes", at = @At("RETURN"), cancellable = true)
+    @Inject(method = "collectPossibleBiomes", at = @At("RETURN"), cancellable = true, require = 0)
     private void spherical$collectFallback(CallbackInfoReturnable<Stream<Holder<Biome>>> cir) {
         WorldShape shape = this.spherical$shape;
         if (shape == null) {
