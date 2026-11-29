@@ -39,9 +39,9 @@ public class ClientConfig {
                         .defineInRange("skyManualTilt", 0.0, -90.0, 90.0);
 
         public static final ModConfigSpec.BooleanValue TFC_LATITUDE_SKY = BUILDER
-                        .comment("When TerraFirmaCraft is installed, let TFC's latitude-driven solar model place the sun, moon and stars,",
-                                        "using this mod's spherical latitude. The extra orbital tilt above is then disabled because TFC",
-                                        "already moves the celestial bodies with latitude.")
+                        .comment("When TerraFirmaCraft is installed, disable the extra orbital tilt because TFC's latitude-driven",
+                                        "solar model already places the sun, moon and stars. TFC's latitude function itself always",
+                                        "follows this mod's spherical latitude while tfcCompatibility is enabled.")
                         .define("tfcLatitudeSky", true);
 
         public static final ModConfigSpec.BooleanValue AD_ASTRA_COMPAT = BUILDER

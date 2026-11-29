@@ -182,9 +182,9 @@ TFC 的天空由 `SolarCalculator` 按纬度计算太阳/月亮/星体的天顶�
 - `SolarCalculator#getInNorthernHemisphere(int z, float hemisphereScale)` → 纬度 ≥ 0。
 
 效果：赤道正午太阳最高，越靠近极线正午太阳越低；南半球季节与北半球相反。
-客户端配置 `tfcLatitudeSky`（默认 `true`）开启时会同时关闭本模组额外的 Z 轴
-日月倾斜（避免与 TFC 的天顶角重复叠加）；关闭后恢复 TFC 自己的纬度算法与
-本模组的倾斜。
+客户端配置 `tfcLatitudeSky`（默认 `true`）开启时会关闭本模组额外的 Z 轴
+日月倾斜（避免与 TFC 的天顶角重复叠加）；关闭后本模组的倾斜重新生效，TFC
+的纬度函数仍跟随球面形状，以保证日月、气候与地图纬度一致。
 
 可以在服务器控制台执行 `/sphere compat` 查看运行时自检：
 
