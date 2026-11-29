@@ -1,16 +1,15 @@
 package com.aigcs.e2generator.client.sky;
 
-import java.util.Locale;
 import java.util.OptionalDouble;
 
 import javax.annotation.Nullable;
 
 import com.aigcs.e2generator.ClientConfig;
 import com.aigcs.e2generator.api.SphericalWorldApi;
+import com.aigcs.e2generator.compat.ModCompat;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.player.Player;
 
@@ -18,6 +17,14 @@ import net.minecraft.world.entity.player.Player;
  * 天空 / 环境视觉参数读取与应用。
  * <p>
  * 所有数值都在这里集中处理，Mixin 只负责在渲染时调用。
+ * <p>
+ * 本模组不再缩放任何太阳、月亮或其它天体：缩放一律使用原版 / 联动模组的
+ * 原始渲染值。与纬度相关的视觉差异只有两种情况：
+ * <ul>
+ * <li>安装了群峦传说次世代（TFC）时，由 TFC 的太阳位置模型按本模组的球面纬度
+ * 计算日月的天顶角与方位角，此时本模组不再额外施加 Z 轴轨道倾斜；</li>
+ * <li>没有 TFC 时，按玩家纬度给日月轨道追加一个 Z 轴倾斜。</li>
+ * </ul>
  */
 public final class SkyVisualSettings {
 
@@ -30,13 +37,32 @@ public final class SkyVisualSettings {
     private SkyVisualSettings() {
     }
 
+    /** 是否由 TFC 的纬度太阳模型接管日月 / 星体位置。 */
+    public static boolean tfcSkyLatitudeEnabled() {
+        if (!ModCompat.isTfcLoaded()) {
+            return false;
+        }
+        try {
+            return ClientConfig.TFC_LATITUDE_SKY.get();
+        } catch (IllegalStateException ignored) {
+            return true;
+        }
+    }
+
     /**
      * 当前应施加的日月轨道倾斜角（度）。
+     * <p>
+     * 安装了 TFC 且启用了 {@code tfcLatitudeSky} 时返回 0：TFC 的
+     * {@code SolarCalculator} 已经用纬度决定日月的天顶角，再叠加本模组的倾斜会
+     * 造成重复偏移。
      * <p>
      * 自动模式下取玩家当前纬度乘以强度；非球形维度退化为
      * {@code z / 30000 * 90°}。手动模式直接返回配置的固定角度。
      */
     public static double tiltDegrees() {
+        if (tfcSkyLatitudeEnabled()) {
+            return 0.0;
+        }
         if (!ClientConfig.SKY_TILT_ENABLED.get()) {
             return 0.0;
         }
@@ -58,23 +84,6 @@ public final class SkyVisualSettings {
         return Mth.clamp(latitude * ClientConfig.SKY_TILT_STRENGTH.get(), -89.0, 89.0);
     }
 
-    /**
-     * 根据贴图路径返回缩放倍数：
-     * 路径包含 {@code moon} → 月亮缩放，包含 {@code sun} → 太阳缩放，其它天体使用通用缩放。
-     */
-    public static float scaleFor(@Nullable ResourceLocation texture) {
-        if (texture != null) {
-            String path = texture.getPath().toLowerCase(Locale.ROOT);
-            if (path.contains("moon")) {
-                return ClientConfig.MOON_TEXTURE_SCALE.get().floatValue();
-            }
-            if (path.contains("sun")) {
-                return ClientConfig.SUN_TEXTURE_SCALE.get().floatValue();
-            }
-        }
-        return ClientConfig.CELESTIAL_TEXTURE_SCALE.get().floatValue();
-    }
-
     /** 当前配置的快照，用于保存到预设槽位。 */
     public static SkyPreset capture(String name) {
         return new SkyPreset(
@@ -83,9 +92,6 @@ public final class SkyVisualSettings {
                 ClientConfig.SKY_TILT_AUTO.get(),
                 ClientConfig.SKY_TILT_STRENGTH.get(),
                 ClientConfig.SKY_MANUAL_TILT.get(),
-                ClientConfig.SUN_TEXTURE_SCALE.get(),
-                ClientConfig.MOON_TEXTURE_SCALE.get(),
-                ClientConfig.CELESTIAL_TEXTURE_SCALE.get(),
                 ClientConfig.AD_ASTRA_COMPAT.get());
     }
 
@@ -98,9 +104,6 @@ public final class SkyVisualSettings {
         ClientConfig.SKY_TILT_AUTO.set(preset.tiltAuto());
         ClientConfig.SKY_TILT_STRENGTH.set(preset.tiltStrength());
         ClientConfig.SKY_MANUAL_TILT.set(preset.manualTilt());
-        ClientConfig.SUN_TEXTURE_SCALE.set(preset.sunScale());
-        ClientConfig.MOON_TEXTURE_SCALE.set(preset.moonScale());
-        ClientConfig.CELESTIAL_TEXTURE_SCALE.set(preset.celestialScale());
         ClientConfig.AD_ASTRA_COMPAT.set(preset.adAstraCompat());
         ClientConfig.save();
     }
@@ -111,9 +114,6 @@ public final class SkyVisualSettings {
         ClientConfig.SKY_TILT_AUTO.set(ClientConfig.SKY_TILT_AUTO.getDefault());
         ClientConfig.SKY_TILT_STRENGTH.set(ClientConfig.SKY_TILT_STRENGTH.getDefault());
         ClientConfig.SKY_MANUAL_TILT.set(ClientConfig.SKY_MANUAL_TILT.getDefault());
-        ClientConfig.SUN_TEXTURE_SCALE.set(ClientConfig.SUN_TEXTURE_SCALE.getDefault());
-        ClientConfig.MOON_TEXTURE_SCALE.set(ClientConfig.MOON_TEXTURE_SCALE.getDefault());
-        ClientConfig.CELESTIAL_TEXTURE_SCALE.set(ClientConfig.CELESTIAL_TEXTURE_SCALE.getDefault());
         ClientConfig.AD_ASTRA_COMPAT.set(ClientConfig.AD_ASTRA_COMPAT.getDefault());
         ClientConfig.save();
     }

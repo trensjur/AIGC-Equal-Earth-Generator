@@ -2,7 +2,7 @@
 
 > 仓库：<https://github.com/trensjur/AIGC-Equal-Earth-Generator>
 >
-> 当前版本：**0.9.8** —— 在 0.9.7 基础上重写世界生成联动层：TFC 群系气候自动适配、FastNoise/C2ME 安全模式、半径范围扩展到 80–256000 区块、星球/联动查询命令、首次进服提示、F3 经纬度与独立日月轨道。
+> 当前版本：**0.9.9** —— 在 0.9.8 基础上修复日月渲染：移除所有天体缩放（恢复原始渲染尺寸），安装群峦传说次世代（TFC）时改用 TFC 的纬度太阳模型并使其跟随本模组的球面纬度，同时验证与联动模组 AIGC's M4CnE 的兼容性。
 
 > [!WARNING]
 > **AIGC 声明**：本模组的代码、资源与文档使用 **DeepSeek AI** 辅助生成，并经人工整理、编译与测试。
@@ -30,9 +30,24 @@ NeoForge 1.21.1 的**有限球形世界**模组：把世界实现为"一张有�
 | 客户端可选 | 登录时同步形状，客户端用于 F3 经纬度/海拔；未装模组也能进服 |
 | TFC 兼容（可选） | 独立 `e2generator.tfc.mixins.json` + `WorldgenAdapter`；未安装 TFC 时自动跳过 |
 | TFC 群系气候联动 | 检测到 TFC 时自动按星球纬度调整 region 温度，在 `ChooseBiomes` 之前生效 |
+| TFC 日月纬度联动 | 覆盖 TFC `SolarCalculator` 的纬度函数，日月/星体高度角与半球季节跟随球面纬度 |
 | FastNoise / C2ME | 不注入优化模组内部；包装原版 `NoiseChunk` 插值器，保留并发与插值快速路径 |
 | 数据包形状预设 | `data/<namespace>/e2generator/shape/*.json`，可用 `/sphere preset` 查看 |
 | 其它模组可接入 | 公开事件（创建/挂载/接缝/极线）+ `WorldgenAdapter` SPI |
+
+## 联动模组
+
+以下模组与本模组有专门的双向联动，建议一起安装：
+
+| 模组 | 仓库 | 联动内容 |
+| --- | --- | --- |
+| **AIGC's Manager For Chunks And Entities**（`m4cne`） | <https://github.com/trensjur/AIGC-Manager-For-Chunks-And-Entities> | 通过 `com.aigcs.e2generator.api.SphericalWorldApi` / `PlanetGeography` 读取星球半径、等面积投影、本初子午线/反子午线、赤道/极线、地图包围盒、经纬度换算与陆地掩码，把世界地图与 3D 地球仪绘制成真实球形世界。`m4cne` 把 `e2generator` 声明为可选依赖（`ordering=AFTER`，仅客户端），未安装时自动退回普通平面地图。 |
+
+联动是**双向可选**的：
+
+- 本模组不引用 `m4cne` 的任何类；`/sphere compat`、`/sphere planet` 会把它列为已检测的联动模组。
+- `m4cne` 仅在客户端通过反射调用公开 API，任一侧缺失时都不会阻止游戏启动。
+- 0.9.9 已用 `TFC 4.2.12 + Patchouli + m4cne 0.18.0` 同服实测：模组加载、命令与 API 签名全部通过。
 
 ## 配置（`config/e2generator-server.toml`）
 
@@ -156,6 +171,27 @@ TFC 使用自己的 `RegionGenerator`，不走 `NoiseBasedChunkGenerator`。本�
 - 基础 `ChunkGeneratorMixin` 的结构/特征过滤同样作用于 TFC 生成器；
 - 实体接缝环绕、极点环绕、F3 经纬度行与命令与生成器无关，自动可用。
 
+### TFC 日月纬度（0.9.9）
+
+TFC 的天空由 `SolarCalculator` 按纬度计算太阳/月亮/星体的天顶角与方位角，默认
+纬度是“以 `hemisphereScale` 为周期的三角波”。在有限球形地图（可达数千万格）上
+这会每 2 × hemisphereScale 方块重复一次南北半球，日月高度角与季节都会错乱。
+本模组通过 `SolarCalculatorMixin` 把两个函数换成球面纬度：
+
+- `SolarCalculator#getLatitude(int z, float hemisphereScale)` → `WorldShape#latitudeAt(z)`；
+- `SolarCalculator#getInNorthernHemisphere(int z, float hemisphereScale)` → 纬度 ≥ 0。
+
+效果：赤道正午太阳最高，越靠近极线正午太阳越低；南半球季节与北半球相反。
+客户端配置 `tfcLatitudeSky`（默认 `true`）开启时会同时关闭本模组额外的 Z 轴
+日月倾斜（避免与 TFC 的天顶角重复叠加）；关闭后恢复 TFC 自己的纬度算法与
+本模组的倾斜。
+
+可以在服务器控制台执行 `/sphere compat` 查看运行时自检：
+
+```
+TFC solar latitude adaptation self-check: z=-5224 expected=45.00° actual=45.00° (OK); hemisphere=north (OK)
+```
+
 配置：`tfcCompatibility`（默认 `true`）、`tfcGridBlockSize`（默认 `128`，对应 TFC 1.21.1 的 `Units.GRID_BITS = 7`）。
 
 ## 优化模组兼容（Phase 5）
@@ -170,16 +206,18 @@ $$
 也可以在代码里用 `SphericalWorldApi.getRecommendedDistantHorizonsCurveRatio(level)` 查询。
 - LOD 镜像插件（把对侧 LOD 平移）不在当前范围内；需要时应基于 DH 公开 API 做版本锁定的独立模块。
 
-## 天空与环境（0.9.6）
+## 天空与环境（0.9.6 / 0.9.9）
 
 客户端新增了一组可调的日月 / 天空视觉效果，并内置了一个可开关的资源包：
 
+- **不再缩放天体（0.9.9）**：太阳、月亮与其它天体一律使用原版 / 联动模组的
+  原始渲染尺寸；Ad Astra 行星、背光等也不再被本模组改写。
 - **自动日月倾斜**：按玩家当前纬度自动计算日月轨道倾斜角；非球形维度用
-  `z / 30000 * 90°` 估算。也可以关闭自动模式，使用固定角度。
-- **日月贴图缩放**：太阳、月亮、其它天体分别有独立的缩放倍数。原版与 Ad Astra
-  的自定义天空渲染都支持（Ad Astra 需安装并可关闭兼容开关）。
+  `z / 30000 * 90°` 估算。也可以关闭自动模式，使用固定角度。安装了 TFC 时，
+  倾斜交由 TFC 的纬度太阳模型处理（`tfcLatitudeSky`）。
 - **本地预设库**：8 个槽位，保存在 `config/e2generator-sky-presets.json`；在
-  NeoForge 配置页底部可以打开预设库或一键重置天空设置。
+  NeoForge 配置页底部可以打开预设库或一键重置天空设置。旧版预设里的缩放字段
+  会被自动忽略。
 - **内置资源包 `gameassets`**：首次启动默认启用，可在“资源包”界面关闭。包含
   原版太阳、Ad Astra / Ad Astra Extra 天空与行星材质，素材改编自 **Ad Astra 3D**
   （Yellowcake_3D，MIT；见 `NOTICE.md` 与 `gameassets/LICENSE.txt`）。
@@ -190,10 +228,8 @@ $$
 | `skyTiltAuto` | `true` | 自动按玩家位置计算；`false` 时使用固定角度 |
 | `skyTiltStrength` | `1.0` | 自动倾斜强度（纬度 × 强度） |
 | `skyManualTilt` | `0.0` | 固定倾斜角（度） |
-| `sunTextureScale` | `1.0` | 太阳贴图渲染缩放 |
-| `moonTextureScale` | `1.0` | 月亮贴图渲染缩放 |
-| `celestialTextureScale` | `1.0` | 其它天体（如 Ad Astra 行星）缩放 |
-| `adAstraCompatibility` | `true` | 是否对 Ad Astra 自定义天空应用倾斜与缩放 |
+| `tfcLatitudeSky` | `true` | 安装 TFC 时用球面纬度驱动 TFC 日月位置，并关闭额外倾斜 |
+| `adAstraCompatibility` | `true` | 是否对 Ad Astra 自定义天空应用倾斜（不再缩放） |
 
 所有选项都位于客户端配置 `config/e2generator-client.toml`，并可在游戏的模组配置界面中调整。
 
@@ -287,7 +323,7 @@ WorldgenAdapters.register(new MyWorldgenAdapter());
 
 - `/sphere info` —— 显示形状参数
 - `/sphere planet` —— 星球半径、地表曲率、Distant Horizons 建议曲率、气候与联动状态
-- `/sphere compat` —— 已检测到的世界生成模组、TFC 气候状态、`worldgen` 数据包命名空间
+- `/sphere compat` —— 已检测到的世界生成模组、联动模组（M4CnE）、TFC 气候/太阳纬度状态与自检、`worldgen` 数据包命名空间
 - `/sphere geography`（别名 `/sphere geo`）—— 星球半径、本初子午线、反子午线、赤道、极线、地图范围
 - `/sphere coords` —— 当前经纬度
 - `/sphere locate <lat> <lon>` —— 经纬度换算为 x/z
@@ -299,7 +335,8 @@ WorldgenAdapters.register(new MyWorldgenAdapter());
 
 - **原版 `NoiseBasedChunkGenerator`**：完整支持（密度/群系/结构/特征/高度）。
 - **数据包 / Terralith / TerraBlender**：不解析、不改写数据包，只在运行时做掩码。
-- **TFC**：独立可选适配模块（`e2generator.tfc.mixins.json` + `TfcWorldgenAdapter`）；未安装时自动跳过，核心 jar 不依赖 TFC。检测到 TFC 时，`AnnotateClimateMixin` 会在 `ChooseBiomes` 之前按星球纬度调整 region 温度，因此寒冷/冰川群系会自然分布在高纬度。
+- **TFC**：独立可选适配模块（`e2generator.tfc.mixins.json` + `TfcWorldgenAdapter`）；未安装时自动跳过，核心 jar 不依赖 TFC。检测到 TFC 时，`AnnotateClimateMixin` 会在 `ChooseBiomes` 之前按星球纬度调整 region 温度，因此寒冷/冰川群系会自然分布在高纬度；`SolarCalculatorMixin` 则让 TFC 的日月/星体纬度跟随球面形状。
+- **AIGC's M4CnE**：联动模组，通过公开的 `SphericalWorldApi` / `PlanetGeography` 读取星球地理信息；双方都是可选依赖，见上方「联动模组」。
 - **FastNoise**：不注入 FastNoise 自己的 `FastWorldgen`；球面密度包装原版 `NoiseChunk` 的插值器与路由器字段，FastNoise 的区块填充器仍可正常工作。
 - **C2ME**：形状不可变、生成器状态按实例保存、掩码缓存使用 `ThreadLocal` 并显式清理；不向 c2me 内部类注入。
 - **未列出的模组/数据包**：联动检测全部失败软处理；即使未识别也不会阻止世界生成。`spherical$` Mixin 在优化模组改写目标方法时使用 `require = 0` 安全退化。
@@ -318,6 +355,7 @@ WorldgenAdapters.register(new MyWorldgenAdapter());
 | 0.9.5 | 地理信息查询 API（本初子午线、反子午线、赤道、极线、地图范围、经纬度换算、大圆距离） | ✅ 已完成 |
 | 0.9.6 | 天空与环境配置（自动日月倾斜、贴图缩放、8 槽位预设库、内置 gameassets 资源包、Ad Astra 兼容） | ✅ 已完成 |
 | 0.9.8 | 联动层重写、TFC 气候自动适配、FastNoise/C2ME 兼容、80–256000 半径、星球/联动命令、首次进服提示、F3 经纬度、独立日月轨道与食象 | ✅ 已完成 |
+| 0.9.9 | 移除天体缩放（恢复原始尺寸）、TFC 日月纬度跟随球面纬度、`/sphere compat` 太阳纬度自检、M4CnE 联动验证与 README 链接 | ✅ 已完成 |
 
 ## 构建
 

@@ -121,10 +121,10 @@ public final class SkyPresetStore {
                 SkyPreset preset = GSON.fromJson(element, SkyPreset.class);
                 if (preset != null) {
                     // 通过规范构造器重新创建，确保夹取校验生效。
+                    // 旧版文件里的 sunScale / moonScale / celestialScale 会被忽略。
                     PRESETS.set(i, new SkyPreset(
                             preset.name(), preset.tiltEnabled(), preset.tiltAuto(),
                             preset.tiltStrength(), preset.manualTilt(),
-                            preset.sunScale(), preset.moonScale(), preset.celestialScale(),
                             preset.adAstraCompat()));
                 }
             }

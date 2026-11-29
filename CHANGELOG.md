@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.9.9
+
+### 日月渲染修复
+
+- **移除所有天体缩放**：删除 `sunTextureScale`、`moonTextureScale`、`celestialTextureScale`
+  与相关 Mixin / 预设字段，太阳、月亮与其它天体一律使用原版 / 联动模组的原始渲染尺寸。
+  旧版 `config/e2generator-sky-presets.json` 中的缩放字段会被自动忽略。
+- **TFC 日月纬度**：新增 `SolarCalculatorMixin`（`e2generator.tfc.mixins.json`），把
+  TFC `SolarCalculator#getLatitude(int, float)` 与 `getInNorthernHemisphere(int, float)`
+  改为读取本模组的球面纬度（`WorldShape#latitudeAt`），使日月/星体高度角、极昼极夜与
+  南北半球季节严格跟随球形地图。
+- 新增客户端配置 `tfcLatitudeSky`（默认 `true`）：安装 TFC 时由 TFC 的纬度太阳模型
+  驱动日月位置，并关闭本模组额外的 Z 轴倾斜，避免重复偏移。
+- `/sphere compat` 新增联动模组状态与 TFC 太阳纬度运行时自检：
+  `TFC solar latitude adaptation self-check: ... expected=45.00° actual=45.00° (OK)`。
+- `ModCompat` 新增联动模组 `m4cne`（AIGC's Manager For Chunks And Entities），
+  `/sphere planet` / `/sphere compat` 与首次进服提示会列出它。
+
+### 文档
+
+- README 新增「联动模组」章节，标注
+  [AIGC-Manager-For-Chunks-And-Entities](https://github.com/trensjur/AIGC-Manager-For-Chunks-And-Entities)
+  及其 API 联动内容；新增 TFC 日月纬度说明与 0.9.9 状态行。
+- `docs/0.9.6-天空与环境配置.md` 同步移除缩放项，标注 0.9.9 行为。
+
 ## 0.9.8
 
 ### 世界生成联动层

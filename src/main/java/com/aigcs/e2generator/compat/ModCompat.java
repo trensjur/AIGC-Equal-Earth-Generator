@@ -29,6 +29,8 @@ public final class ModCompat {
     public static final String TECTONIC_MODID = "tectonic";
     public static final String BIOMES_WEVE_GONE_MODID = "biomeswevegone";
     public static final String EPIC_TERRAIN_MODID = "epicterrain";
+    /** 联动模组：AIGC's Manager For Chunks And Entities。 */
+    public static final String M4CNE_MODID = "m4cne";
 
     /** 已知联动模组及其候选 mod id（兼容不同分发版本的命名）。 */
     private static final List<KnownMod> KNOWN_MODS = List.of(
@@ -39,7 +41,8 @@ public final class ModCompat {
             new KnownMod("Ad Astra", AD_ASTRA_MODID, "adastra"),
             new KnownMod("Tectonic", TECTONIC_MODID),
             new KnownMod("Oh The Biomes We've Gone", BIOMES_WEVE_GONE_MODID, "biomes_o_plenty"),
-            new KnownMod("Epic Terrain", EPIC_TERRAIN_MODID, "epic_terrain", "epicterrain"));
+            new KnownMod("Epic Terrain", EPIC_TERRAIN_MODID, "epic_terrain", "epicterrain"),
+            new KnownMod("AIGC's M4CnE (linked)", M4CNE_MODID));
 
     private ModCompat() {
     }
@@ -94,6 +97,11 @@ public final class ModCompat {
         return isAnyLoaded(EPIC_TERRAIN_MODID, "epic_terrain", "epicterrain");
     }
 
+    /** 联动模组 AIGC's Manager For Chunks And Entities 是否已安装。 */
+    public static boolean isM4cneLoaded() {
+        return isLoaded(M4CNE_MODID);
+    }
+
     /** 已加载的已知联动模组显示名，用于命令输出。 */
     public static List<String> loadedKnownModNames() {
         List<String> names = new ArrayList<>();
@@ -135,6 +143,7 @@ public final class ModCompat {
                 isTectonicLoaded(),
                 isBiomesWeveGoneLoaded(),
                 isEpicTerrainLoaded(),
+                isM4cneLoaded(),
                 worldgenCount,
                 namespaces);
     }
@@ -148,12 +157,14 @@ public final class ModCompat {
             boolean tectonic,
             boolean biomesWeveGone,
             boolean epicTerrain,
+            boolean m4cne,
             int worldgenResourceCount,
             List<String> worldgenNamespaces) {
 
         public boolean anyKnownMod() {
             return this.tfc || this.fastNoise || this.c2me || this.distantHorizons
-                    || this.adAstra || this.tectonic || this.biomesWeveGone || this.epicTerrain;
+                    || this.adAstra || this.tectonic || this.biomesWeveGone || this.epicTerrain
+                    || this.m4cne;
         }
     }
 

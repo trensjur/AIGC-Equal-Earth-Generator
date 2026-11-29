@@ -39,7 +39,7 @@ displayURL="https://github.com/trensjur/AIGC-Equal-Earth-Generator" #optional
 #logoFile="examplemod.png" #optional
 
 # A text field displayed in the mod UI
-credits="Inspired by TFC Eratosthenes by Trygve55 (GPL-3.0-or-later): https://github.com/trygve55/tfc_eratosthenes. This mod is an independent implementation and does not include code from it." #optional
+credits="Inspired by TFC Eratosthenes by Trygve55 (GPL-3.0-or-later): https://github.com/trygve55/tfc_eratosthenes. This mod is an independent implementation and does not include code from it. Linked mod: AIGC's Manager For Chunks And Entities (m4cne) - https://github.com/trensjur/AIGC-Manager-For-Chunks-And-Entities" #optional
 
 # The authors of the mod, displayed in the mod UI (optional)
 authors="wwwwz"
@@ -52,6 +52,9 @@ The world is a finite cylinder: it wraps east/west at the 180 degree meridian, e
 north/south pole lines, and uses the Equal Earth projection as a continental mask. Vanilla,
 data pack and TerraBlender/Terralith world generation keep working because the projection is
 only used as a mask, never to remap noise coordinates.
+
+Linked mod: AIGC's Manager For Chunks And Entities (m4cne) reads this mod's planet geography
+API for the spherical world map - https://github.com/trensjur/AIGC-Manager-For-Chunks-And-Entities
 '''
 
 # The [[mixins]] block allows you to declare your mixin config to FML so that it gets loaded.

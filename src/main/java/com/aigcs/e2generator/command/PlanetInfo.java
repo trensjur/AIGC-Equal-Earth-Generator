@@ -8,7 +8,9 @@ import com.aigcs.e2generator.api.PlanetGeography;
 import com.aigcs.e2generator.compat.ModCompat;
 import com.aigcs.e2generator.compat.OptimizationCompat;
 import com.aigcs.e2generator.compat.tfc.TfcClimateAdapter;
+import com.aigcs.e2generator.compat.tfc.TfcLatitudeBridge;
 import com.aigcs.e2generator.compat.tfc.TfcShapeBridge;
+import com.aigcs.e2generator.compat.tfc.TfcSolarProbe;
 import com.aigcs.e2generator.core.WorldShape;
 
 import net.minecraft.network.chat.Component;
@@ -53,6 +55,14 @@ public final class PlanetInfo {
         lines.add(Component.translatable("e2generator.command.compat.tfc",
                 state(report.tfc()), state(tfcClimateActive(level, shape)),
                 state(shape != null && shape.latitudeClimate())));
+        lines.add(Component.translatable("e2generator.command.compat.linked",
+                state(report.m4cne()), state(TfcLatitudeBridge.isActive())));
+        if (report.tfc()) {
+            String solar = tfcSolarStatus();
+            if (solar != null) {
+                lines.add(Component.translatable("e2generator.command.compat.solar", solar));
+            }
+        }
         lines.add(Component.translatable("e2generator.command.compat.optimization",
                 state(report.fastNoise()), state(report.c2me()), state(report.distantHorizons())));
         lines.add(Component.translatable("e2generator.command.compat.datapacks",
@@ -89,6 +99,9 @@ public final class PlanetInfo {
         if (report.epicTerrain()) {
             names.add("Epic Terrain");
         }
+        if (report.m4cne()) {
+            names.add("M4CnE");
+        }
         return names.isEmpty()
                 ? Component.translatable("e2generator.command.compat.none")
                 : Component.literal(String.join(", ", names));
@@ -99,6 +112,15 @@ public final class PlanetInfo {
             return false;
         }
         return TfcClimateAdapter.isActive(shape);
+    }
+
+    /** TFC 太阳纬度探针；TFC 未安装或类缺失时安全回退（不输出该行）。 */
+    private static String tfcSolarStatus() {
+        try {
+            return TfcSolarProbe.describe();
+        } catch (Throwable throwable) {
+            return throwable.getClass().getSimpleName();
+        }
     }
 
     private static Component state(boolean enabled) {

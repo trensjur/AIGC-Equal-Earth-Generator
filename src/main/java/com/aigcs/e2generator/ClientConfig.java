@@ -38,20 +38,14 @@ public class ClientConfig {
                         .comment("Fixed sun/moon tilt in degrees when skyTiltAuto is false.")
                         .defineInRange("skyManualTilt", 0.0, -90.0, 90.0);
 
-        public static final ModConfigSpec.DoubleValue SUN_TEXTURE_SCALE = BUILDER
-                        .comment("Rendered size multiplier for sun textures (vanilla and supported mods).")
-                        .defineInRange("sunTextureScale", 1.0, 0.25, 4.0);
-
-        public static final ModConfigSpec.DoubleValue MOON_TEXTURE_SCALE = BUILDER
-                        .comment("Rendered size multiplier for moon textures (vanilla and supported mods).")
-                        .defineInRange("moonTextureScale", 1.0, 0.25, 4.0);
-
-        public static final ModConfigSpec.DoubleValue CELESTIAL_TEXTURE_SCALE = BUILDER
-                        .comment("Rendered size multiplier for other celestial bodies added by mods (e.g. Ad Astra planets).")
-                        .defineInRange("celestialTextureScale", 1.0, 0.1, 4.0);
+        public static final ModConfigSpec.BooleanValue TFC_LATITUDE_SKY = BUILDER
+                        .comment("When TerraFirmaCraft is installed, let TFC's latitude-driven solar model place the sun, moon and stars,",
+                                        "using this mod's spherical latitude. The extra orbital tilt above is then disabled because TFC",
+                                        "already moves the celestial bodies with latitude.")
+                        .define("tfcLatitudeSky", true);
 
         public static final ModConfigSpec.BooleanValue AD_ASTRA_COMPAT = BUILDER
-                        .comment("Apply tilt and texture scale to Ad Astra's custom sky renderer when it is installed.")
+                        .comment("Apply the orbital tilt to Ad Astra's custom sky renderer when it is installed.")
                         .define("adAstraCompatibility", true);
 
         // ------------------------------------------------------------------

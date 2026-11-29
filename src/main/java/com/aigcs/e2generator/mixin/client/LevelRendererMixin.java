@@ -1,6 +1,5 @@
 package com.aigcs.e2generator.mixin.client;
 
-import com.aigcs.e2generator.ClientConfig;
 import com.aigcs.e2generator.client.sky.CelestialOrbits;
 import com.aigcs.e2generator.client.sky.SkyVisualSettings;
 import com.llamalad7.mixinextras.sugar.Local;
@@ -25,14 +24,14 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Constant;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * 原版天空的日月缩放、轨道倾斜与独立公转。
+ * 原版天空的轨道倾斜与独立公转。
+ * <p>
+ * 日月与其它天体的缩放已移除，一律使用原版原始尺寸。
  * <p>
  * 太阳保持原版的一天一圈；月亮在绘制前追加一个独立轨道旋转，
  * 因此日月不再被强制放在相对 180° 的位置。月亮仍然在太阳之后绘制，
@@ -40,7 +39,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  * 满月对齐时对月亮应用暗红色调，形成月食。
  * <p>
  * 只在 {@code DimensionSpecialEffects.SkyType.NORMAL} 且使用原版天空时生效；
- * Ad Astra 等自定义天空由对应的兼容 Mixin 处理。
+ * Ad Astra 等自定义天空由对应的兼容 Mixin 处理。安装了 TFC 时，天空由 TFC 的
+ * {@code LevelRendererExtension} 接管，倾斜由 TFC 的纬度太阳模型完成。
  */
 @Mixin(LevelRenderer.class)
 public abstract class LevelRendererMixin {
@@ -55,18 +55,6 @@ public abstract class LevelRendererMixin {
     /** 月亮绘制前缓存的原始天空矩阵，绘制结束后恢复。 */
     @Unique
     private Matrix4f spherical$savedCelestialMatrix;
-
-    /** 原版太阳四边形半边长 30。 */
-    @ModifyConstant(method = "renderSky", constant = @Constant(floatValue = 30.0F), require = 0)
-    private float spherical$sunTextureScale(float original) {
-        return original * ClientConfig.SUN_TEXTURE_SCALE.get().floatValue();
-    }
-
-    /** 原版月亮四边形半边长 20。 */
-    @ModifyConstant(method = "renderSky", constant = @Constant(floatValue = 20.0F), require = 0)
-    private float spherical$moonTextureScale(float original) {
-        return original * ClientConfig.MOON_TEXTURE_SCALE.get().floatValue();
-    }
 
     /**
      * 在原版日月围绕 X 轴旋转之后追加 Z 轴倾斜。
@@ -152,7 +140,7 @@ public abstract class LevelRendererMixin {
      */
     @Unique
     private void spherical$drawSolarEclipse(PoseStack poseStack, float factor) {
-        float size = 20.0F * ClientConfig.MOON_TEXTURE_SCALE.get().floatValue();
+        float size = 20.0F;
         Tesselator tesselator = Tesselator.getInstance();
         RenderSystem.setShader(GameRenderer::getPositionTexShader);
         RenderSystem.setShaderTexture(0, ResourceLocation.withDefaultNamespace("textures/environment/sun.png"));
