@@ -6,6 +6,7 @@
     "plugin": "com.aigcs.e2generator.compat.tfc.TfcMixinPlugin",
     "mixins": [
         "AnnotateClimateMixin",
+        "RegionBiomeSourceMixin",
         "RegionGeneratorMixin",
         "RegionPointMixin",
         "SolarCalculatorMixin"

@@ -2,7 +2,7 @@
 
 > 仓库：<https://github.com/trensjur/AIGC-Equal-Earth-Generator>
 >
-> 当前版本：**0.9.9** —— 在 0.9.8 基础上修复日月渲染：移除所有天体缩放（恢复原始渲染尺寸），安装群峦传说次世代（TFC）时改用 TFC 的纬度太阳模型并使其跟随本模组的球面纬度，同时验证与联动模组 AIGC's M4CnE 的兼容性。
+> 当前版本：**0.9.10** —— 在 0.9.9 基础上修复跨极点传送后的地形/群系断层与玩家朝向：为 TFC 的 region 网格、群系层和河流分区增加统一的球面坐标规范化，让极点外侧与传送目标读取同一份世界生成数据；玩家跨极点时改用绝对旋转传送包，朝向与动量正确翻转。
 
 > [!WARNING]
 > **AIGC 声明**：本模组的代码、资源与文档使用 **DeepSeek AI** 辅助生成，并经人工整理、编译与测试。
@@ -166,6 +166,7 @@ TFC 使用自己的 `RegionGenerator`，不走 `NoiseBasedChunkGenerator`。本�
 `e2generator.tfc.mixins.json`，由 `TfcMixinPlugin` 在 **TFC 未安装时自动跳过**：
 
 - `RegionGenerator#continentFactor` 返回世界形状的掩码；
+- **球面坐标规范化（0.9.10）**：`RegionGenerator#getOrCreateRegionPoint` / `getOrCreatePartitionPoint` 与 `RegionBiomeSource` 的群系/河流查询会先把极线、接缝镜像带内的原始坐标投射到球面地图的规范位置。这样极点外侧（即将被传送的位置）与传送目标读取同一份 region 气候、降雨、高度与群系数据，不再出现“源侧冰盖、目标侧深海”的断层；
 - `Region.Point#setLand` / `setIsland` / `setMountain` / `setCoastalMountain` / `setVolcanic` / `setBarrierIsland` 在地图外取消；
 - TFC 生成器通过 `WorldgenAdapters` 的 `TfcWorldgenAdapter` 接收形状（按类名识别，核心 jar 不依赖 TFC）；
 - 基础 `ChunkGeneratorMixin` 的结构/特征过滤同样作用于 TFC 生成器；
@@ -356,6 +357,7 @@ WorldgenAdapters.register(new MyWorldgenAdapter());
 | 0.9.6 | 天空与环境配置（自动日月倾斜、贴图缩放、8 槽位预设库、内置 gameassets 资源包、Ad Astra 兼容） | ✅ 已完成 |
 | 0.9.8 | 联动层重写、TFC 气候自动适配、FastNoise/C2ME 兼容、80–256000 半径、星球/联动命令、首次进服提示、F3 经纬度、独立日月轨道与食象 | ✅ 已完成 |
 | 0.9.9 | 移除天体缩放（恢复原始尺寸）、TFC 日月纬度跟随球面纬度、`/sphere compat` 太阳纬度自检、M4CnE 联动验证与 README 链接 | ✅ 已完成 |
+| 0.9.10 | 跨极点地形/群系连续性（TFC region/群系层坐标规范化）、跨极点玩家朝向绝对旋转修复 | ✅ 已完成 |
 
 ## 构建
 

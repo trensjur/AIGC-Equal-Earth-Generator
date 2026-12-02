@@ -2,6 +2,7 @@ package com.aigcs.e2generator.world;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 import com.aigcs.e2generator.Config;
 import com.aigcs.e2generator.api.event.PolarPushbackEvent;
@@ -153,11 +154,18 @@ public final class ShapeEvents {
         double oldX = root.getX();
         double oldZ = root.getZ();
 
-        // 先旋转朝向再传送：ServerPlayer#teleportTo 会把当前 yaw/pitch 写入传送包。
+        // 先旋转朝向再传送。ServerPlayer#teleportTo 使用 RelativeMovement.ROTATION，
+        // 传送包里的 yaw 是“相对当前朝向”的增量；如果先把服务端朝向改成 newYaw，
+        // 增量就会变成 0，客户端仍保持旧朝向。玩家必须使用绝对旋转的传送包。
         root.setYRot(newYaw);
         root.setYHeadRot(Mth.wrapDegrees(root.getYHeadRot() + yawDelta));
         root.setYBodyRot(newYaw);
-        root.teleportTo(newX, root.getY(), newZ);
+        if (root instanceof ServerPlayer serverPlayer) {
+            serverPlayer.connection.teleport(newX, serverPlayer.getY(), newZ,
+                    newYaw, serverPlayer.getXRot(), Set.of());
+        } else {
+            root.teleportTo(newX, root.getY(), newZ);
+        }
         root.setDeltaMovement(newMovement);
         root.hurtMarked = true;
         root.fallDistance = 0.0F;

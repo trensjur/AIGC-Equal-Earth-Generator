@@ -113,13 +113,49 @@ public final class TfcShapeBridge {
 
     /** TFC region 网格坐标 → 方块坐标。 */
     public static int gridToBlock(int grid) {
+        return grid * gridBlockSize();
+    }
+
+    private static int gridBlockSize() {
         int scale = DEFAULT_GRID_BLOCK_SIZE;
         try {
             scale = Config.TFC_GRID_BLOCK_SIZE.get();
         } catch (IllegalStateException ignored) {
             // 使用 TFC 1.21.1 的默认值。
         }
-        return grid * scale;
+        return scale;
+    }
+
+    /**
+     * TFC region 网格 x 规范化：把极线/接缝镜像带内的原始网格坐标投射到球面地图的
+     * 规范位置。这样源侧（极线外）与目标侧（极线内）会读取同一份 region 数据，
+     * 群系、温度、降雨与地形高度不会在极点两侧突然变化。
+     */
+    public static int canonicalGridX(int gridX, int gridZ) {
+        WorldShape current = shape();
+        if (current == null || !current.needsSamplingWarp()) {
+            return gridX;
+        }
+        int scale = gridBlockSize();
+        double blockX = (double) gridX * scale;
+        double blockZ = (double) gridZ * scale;
+        return blockToGrid(current.canonicalX(blockX, blockZ), scale);
+    }
+
+    /** TFC region 网格 z 规范化，与 {@link #canonicalGridX(int, int)} 使用同一映射。 */
+    public static int canonicalGridZ(int gridX, int gridZ) {
+        WorldShape current = shape();
+        if (current == null || !current.needsSamplingWarp()) {
+            return gridZ;
+        }
+        int scale = gridBlockSize();
+        double blockZ = (double) gridZ * scale;
+        return blockToGrid(current.canonicalZ(blockZ), scale);
+    }
+
+    /** 方块坐标 → 覆盖该方块的 region 网格坐标（向下取整，保证镜像两侧一致）。 */
+    private static int blockToGrid(double block, int scale) {
+        return (int) Math.floor(block / scale);
     }
 
     /** TFC region 网格点上的掩码（0 = 海洋，1 = 陆地）。 */

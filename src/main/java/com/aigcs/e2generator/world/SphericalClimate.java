@@ -30,6 +30,16 @@ public final class SphericalClimate {
         int y = QuartPos.toBlock(quartY);
         int z = QuartPos.toBlock(quartZ);
 
+        if (shape.needsSamplingWarp() && (shape.seamContinents() || shape.polarContinents())) {
+            // 群系气候以 quart 为采样单位。用 quart 单元中心而不是原点做投影，
+            // 避免极点反射后 quart 单元跨越边界时落到相邻单元；再取规范 quart
+            // 的原点，保证极点/接缝两侧读取同一个气候单元。
+            int centerX = (quartX << 2) + 2;
+            int centerZ = (quartZ << 2) + 2;
+            x = QuartPos.toBlock(QuartPos.fromBlock((int) Math.round(shape.canonicalX(centerX, centerZ))));
+            z = QuartPos.toBlock(QuartPos.fromBlock((int) Math.round(shape.canonicalZ(centerZ))));
+        }
+
         double temperature = sampleFunction(sampler.temperature(), shape, x, y, z);
         double humidity = sampleFunction(sampler.humidity(), shape, x, y, z);
         double continentalness = sampleFunction(sampler.continentalness(), shape, x, y, z);

@@ -38,3 +38,7 @@ run/
 **/src/generated/**/.cache/
 repo/
 !**/src/**/repo/
+
+### Local test scaffolding / user requirement notes ###
+tools/
+要求*.txt

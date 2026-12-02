@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.9.10
+
+### 跨极点地形与群系连续性
+
+- 新增 TFC 球面坐标规范化：`RegionGenerator#getOrCreateRegionPoint`、
+  `RegionGenerator#getOrCreatePartitionPoint` 与 `RegionBiomeSource` 的
+  `getBiomeExtensionNoRiver` / `getPartition` 在极线/接缝镜像带内自动把原始
+  坐标投射到球面地图的规范位置。
+- 极点外侧（即将被传送的区块）与传送目标现在读取同一份 TFC region 气候、
+  降雨、地形高度与群系数据，修复“跨极点后新生成区块与现有区块形态差距巨大”
+  以及群系突然从冰盖变成深海的问题。
+- 河流/海岸分区同样规范化，跨极点时河流不会突然中断。
+- 非 TFC 的 `NoiseBasedChunkGenerator` 继续使用已有的
+  `SphericalDensity` / `SphericalClimate` 坐标映射；本次改动不改变原版
+  世界生成路径。`SphericalClimate` 现在按 quart 单元中心投影后再取规范
+  quart 原点，避免极点两侧在 0~3 格取整差异下选到不同群系。
+
+### 跨极点玩家朝向
+
+- 修复玩家跨极点传送后朝向没有翻转的问题。`ServerPlayer#teleportTo` 使用
+  `RelativeMovement.ROTATION`，传送包发送的是相对当前朝向的增量；旧代码先修改
+  服务端 yaw 再调用该方法，导致增量为 0，客户端仍保持原朝向。
+- 玩家根实体现在通过 `ServerPlayerConnection#teleport(..., Set.of())` 发送绝对
+  位置与绝对旋转；载具/其它实体保持原有传送逻辑，乘客的相对朝向仍同步旋转。
+
 ## 0.9.9
 
 ### 日月渲染修复
